@@ -213,9 +213,14 @@
   const perId = new Map();
   // ookSignalen: ook signalen tonen die niet als melding tellen (regel B, zie voeg_samen.py). Standaard uit.
   // alleenOcv: alleen signalen tonen waarvan opencv_oordeel "bevestigd" is (ronde 3, beta). Standaard uit.
-  // alleenAhn: alleen signalen met ahn_oordeel "geen begroeiing" (ronde 5, proef). Standaard uit.
-  const state = { types: new Set(), ernsten: new Set(), status: 'alle', zoek: '', ookSignalen: false, alleenOcv: false, alleenAhn: false };
-  const AHN_UITLEG = 'AHN-check is een proef: alleen informatie, telt niet mee voor de meldingen.';
+  // Ronde 6: het AHN-vinkje (ronde 5) is weggehaald; AHN is alleen informatie voor de beoordelaar.
+  const state = { types: new Set(), ernsten: new Set(), status: 'alle', zoek: '', ookSignalen: false, alleenOcv: false };
+  const AHN_UITLEG = 'AHN is informatie voor de beoordeling en telt niet mee voor de melding.';
+  // "2019-11-30 t/m 2022-03-25" -> "2019–2022"; onbekend blijft onbekend.
+  const ahnJaren = (periode) => {
+    const j = String(periode || '').match(/\d{4}/g);
+    return j && j.length ? (j[0] === j[j.length - 1] ? j[0] : `${j[0]}–${j[j.length - 1]}`) : 'onbekend';
+  };
   // Een signaal telt als melding tenzij telt_als_melding expliciet false is (oudere bestanden hebben het veld niet).
   const telt = (f) => f.properties.telt_als_melding !== false;
   let geselecteerd = null;
@@ -264,7 +269,6 @@
     const p = f.properties;
     if (!state.ookSignalen && !telt(f)) return false;
     if (state.alleenOcv && p.opencv_oordeel !== 'bevestigd') return false;
-    if (state.alleenAhn && p.ahn_oordeel !== 'geen begroeiing') return false;
     if (!state.types.has(p.type) || !state.ernsten.has(p.ernst)) return false;
     if (!negeerStatus && state.status !== 'alle' && statusVan(p.id) !== state.status) return false;
     if (state.zoek) {
@@ -482,14 +486,6 @@
       paneel.append(el('label', { class: 'rij zonder', title: OCV_UITLEG },
         alleenO, el('span', { text: 'Alleen meldingen die OpenCV bevestigt (beta)' }), el('span', { class: 'aantal', text: String(nBev) })));
     }
-    // Vinkje "Alleen meldingen zonder begroeiing volgens AHN" (ronde 5, proef; alleen als de data ahn_oordeel heeft)
-    if (alle.some((f) => f.properties.ahn_oordeel != null)) {
-      const alleenA = el('input', { type: 'checkbox', id: 'f-alleen-ahn', checked: state.alleenAhn });
-      alleenA.addEventListener('change', () => { state.alleenAhn = alleenA.checked; herteken(); });
-      const nGeen = alle.filter((f) => telt(f) && f.properties.ahn_oordeel === 'geen begroeiing').length;
-      paneel.append(el('label', { class: 'rij zonder', title: AHN_UITLEG },
-        alleenA, el('span', { text: 'Alleen meldingen zonder begroeiing volgens AHN (proef)' }), el('span', { class: 'aantal', text: String(nGeen) })));
-    }
     paneel.append(el('p', { class: 'klein', text: 'Per soort: meldingen (signalen).' }));
     Object.keys(typeInfo).forEach((t) => {
       const n = aantalType(t), info = typeInfo[t];
@@ -570,7 +566,6 @@
     state.zoek = '';
     state.ookSignalen = false;
     state.alleenOcv = false;
-    state.alleenAhn = false;
     lagenState.vlakken = true;
     lagenState.meldingen = true;
     lagenState.ocv = false;
@@ -650,15 +645,17 @@
           el('dd', {}, el('strong', { text: p.opencv_oordeel }), p.opencv_reden ? el('div', { class: 'klein', text: p.opencv_reden }) : null,
             p.opencv_oordeel !== 'n.v.t.' ? el('div', { class: 'klein', text: OCV_UITLEG }) : null),
         ] : null,
-        // Ronde 5, proef: staat er volgens AHN iets met hoogte op het vlak?
-        p.ahn_oordeel != null ? [
-          el('dt', { text: 'AHN-oordeel (proef)' }),
-          el('dd', {}, el('strong', { text: p.ahn_oordeel }),
-            p.ahn_oordeel !== 'n.v.t.' ? el('div', { class: 'klein', text:
-              `Aandeel pixels 0,5–15 m: ${p.ahn_aandeel_begroeiing == null ? '-' : Math.round(p.ahn_aandeel_begroeiing * 100) + '%'}` +
-              ` · mediaanhoogte: ${p.ahn_mediaan_hoogte_m == null ? '-' : p.ahn_mediaan_hoogte_m.toLocaleString('nl-NL') + ' m'}` +
-              (p.ahn_dekking != null ? ` · ${Math.round(p.ahn_dekking * 100)}% van het vlak met AHN-meting` : '') }) : null,
-            p.ahn_oordeel !== 'n.v.t.' ? el('div', { class: 'klein', text: AHN_UITLEG + ' Bron: AHN4 (ingewonnen 2019–2022), ouder dan de luchtfoto.' }) : null),
+        // Ronde 6: AHN is informatie voor de beoordelaar (geen filter), alleen bij mogelijk verhard of kaal.
+        p.type === 'mogelijk_verhard' && p.ahn_oordeel != null ? [
+          el('dt', { text: 'AHN (informatie)' }),
+          el('dd', {},
+            el('strong', { text: p.ahn_oordeel === 'geen data' ? 'geen AHN-gegevens' : p.ahn_oordeel }),
+            p.ahn_oordeel === 'geen data' ? null : el('div', { class: 'klein', text:
+              `Aandeel pixels 0,5–15 m: ${p.ahn_aandeel_begroeiing == null ? 'geen AHN-gegevens' : Math.round(p.ahn_aandeel_begroeiing * 100) + '%'}` +
+              ` · mediaanhoogte: ${p.ahn_mediaan_hoogte_m == null ? 'geen AHN-gegevens' : p.ahn_mediaan_hoogte_m.toLocaleString('nl-NL') + ' m'}` +
+              (p.ahn_dekking != null ? ` · ${Math.round(p.ahn_dekking * 100)}% van het vlak met AHN-meting` : '') }),
+            el('div', { class: 'klein', text: `AHN-versie: ${p.ahn_versie || 'onbekend'}, ingewonnen ${p.ahn_inwinperiode || 'onbekend'}.` }),
+            el('div', { class: 'klein', text: `${AHN_UITLEG} Let op: de AHN is van ${ahnJaren(p.ahn_inwinperiode)}, de luchtfoto van ${p.luchtfoto_jaar || 'onbekend'}.` })),
         ] : null,
         // Ronde 4, alleen informatie: was het vlak in het eerdere jaar nog groen (ExG én NDVI)?
         p.eerder_groen != null ? [

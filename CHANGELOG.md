@@ -1,5 +1,21 @@
 # Wijzigingen
 
+## Ronde 6 (30-11-2026): AHN van proeffilter naar informatie
+
+**Besluit.** Uit de AHN-proef (ronde 5) bleek dat AHN als filter 2 terechte meldingen wegfilterde (G-0015, G-0033) en maar 1 foute (G-0023); zie `docs/samenvatting_sprint6.md`. AHN wordt daarom alleen informatie voor de beoordelaar, geen filter. De drempels zijn niet aangepast.
+
+**Wat is aangepast**
+- Dashboard: het vinkje "Alleen meldingen zonder begroeiing volgens AHN" is weggehaald. Bij "mogelijk verhard of kaal" toont het detailpaneel het AHN-oordeel, het aandeel pixels tussen 0,5 en 15 m, de mediaanhoogte, en de AHN-versie met inwinperiode, met de tekst "AHN is informatie voor de beoordeling en telt niet mee voor de melding. Let op: de AHN is van 2019–2022, de luchtfoto van 2026." Zonder AHN-meting staat er "geen AHN-gegevens".
+- `groensignaal.py`: de AHN-berekening en de velden blijven staan. Nieuw per signaal mogelijk verhard: `ahn_versie`, `ahn_inwinperiode` en `luchtfoto_jaar`. De actieve AHN-versie wordt gelezen uit `data/ahn/ahn_info.json`.
+- `drempels.json`: `AHN_MIN_HOOGTE`, `AHN_MAX_HOOGTE` en `AHN_MIN_AANDEEL` hebben `"status": "proef, niet in gebruik als filter"`. De waarden zijn ongewijzigd.
+- `download_ahn.py --ahn-versie` (ook in `bouw_dashboard.py`): een andere AHN-versie met één instelling. Het script leest in de PDOK-metadata welke versie PDOK levert en stopt als die niet de gevraagde is (getest: `--ahn-versie AHN6` geeft "PDOK levert nu AHN4, niet AHN6"). De inwinperiode komt uit de metadata.
+- README: AHN-uitleg (informatie, geen filter; reden, beperkingen, vervolgstap) en hoe je de proef opnieuw draait.
+
+**Resultaat:** `telt_als_melding`, de ID's en de aantallen zijn gelijk: 11 meldingen (353 signalen), allemaal mogelijk verhard of kaal. AHN: AHN4, inwinperiode volgens PDOK 30-11-2019 t/m 25-03-2022.
+
+**Open punten**
+- Opnieuw toetsen met een AHN die even oud is als de luchtfoto (AHN6 zodra die voor IJsselstein bij PDOK staat) en met meer beoordeelde meldingen (met oorzaak in de notitie).
+
 ## Ronde 5 (30-11-2026): AHN-proef
 
 **Aanleiding.** Handmatige beoordeling van de 11 meldingen (export `data/beoordelingen_2026-11-30.csv`, gedaan vóór de AHN-check): 5 terecht, 3 onzeker, 3 fout. Een deel van de fouten zou komen door struiken of donker groen dat op de foto niet groen lijkt, maar wel hoogte heeft.
