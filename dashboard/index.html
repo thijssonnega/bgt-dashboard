@@ -203,7 +203,10 @@
   let data = null, meta = {}, typeInfo = {}, typeKleur = {};
   let alle = [];          // alle features, gesorteerd
   const perId = new Map();
-  const state = { types: new Set(), ernsten: new Set(), status: 'alle', zoek: '' };
+  // ookSignalen: ook signalen tonen die niet als melding tellen (regel B, zie voeg_samen.py). Standaard uit.
+  const state = { types: new Set(), ernsten: new Set(), status: 'alle', zoek: '', ookSignalen: false };
+  // Een signaal telt als melding tenzij telt_als_melding expliciet false is (oudere bestanden hebben het veld niet).
+  const telt = (f) => f.properties.telt_als_melding !== false;
   let geselecteerd = null;
   let geoLaag = null, hl = null;
   const lagen = new Map();
@@ -244,6 +247,7 @@
   // ---------- Filters ----------
   const zichtbaar = (f, negeerStatus) => {
     const p = f.properties;
+    if (!state.ookSignalen && !telt(f)) return false;
     if (!state.types.has(p.type) || !state.ernsten.has(p.ernst)) return false;
     if (!negeerStatus && state.status !== 'alle' && statusVan(p.id) !== state.status) return false;
     if (state.zoek) {
@@ -258,6 +262,8 @@
   const stijl = (f) => {
     const p = f.properties, kleur = typeKleur[p.type] || '#888';
     const klaar = statusVan(p.id) !== 'onbeoordeeld';
+    // Signalen die niet als melding tellen (alleen zichtbaar met het vinkje): dun en gestippeld.
+    if (!telt(f)) return { color: kleur, weight: 1.5, opacity: 0.8, fillColor: kleur, fillOpacity: 0.08, dashArray: '2 4' };
     return {
       color: kleur, weight: p.ernst === 'hoog' ? 3 : 2, opacity: 1,
       fillColor: kleur, fillOpacity: klaar ? 0.1 : 0.38,
@@ -329,7 +335,8 @@
     const paneel = $('paneel-lijst');
     paneel.replaceChildren();
     const MAX = 1000;
-    paneel.append(el('p', { class: 'klein', text: `${feats.length} van ${alle.length} meldingen zichtbaar.` }));
+    const nMeld = feats.filter(telt).length;
+    paneel.append(el('p', { class: 'klein', text: `${nMeld} meldingen zichtbaar` + (feats.length > nMeld ? ` en ${feats.length - nMeld} signalen die niet als melding tellen.` : '.') }));
     if (!feats.length) { paneel.append(el('p', { text: 'Geen meldingen voor deze filters.' })); return; }
     const ul = el('ul', { class: 'lijst' });
     feats.slice(0, MAX).forEach((f) => {
@@ -338,7 +345,7 @@
         el('span', { class: 'swatch', style: `border-color:${typeKleur[p.type]};background:${typeKleur[p.type]}66` }),
         el('div', {},
           el('div', { class: 'titel', text: `${p.id} · ${(typeInfo[p.type] || {}).label || p.type}` }),
-          el('div', { class: 'sub', text: [p.lokaal_id, p.oppervlakte_m2 != null ? fmtM2(p.oppervlakte_m2) : null].filter(Boolean).join(' · ') || p.toelichting })),
+          el('div', { class: 'sub', text: [telt(f) ? null : 'signaal, geen melding', p.lokaal_id, p.oppervlakte_m2 != null ? fmtM2(p.oppervlakte_m2) : null].filter(Boolean).join(' · ') || p.toelichting })),
         st === 'onbeoordeeld' ? el('span') : el('span', { class: 'badge ' + st, text: STATUS_GLYPH[st] + ' ' + STATUS_TEKST[st] }));
       const open = () => kies(p.id, { zoom: true });
       li.addEventListener('click', open);
@@ -374,19 +381,26 @@
       });
       const aanM = el('input', { type: 'checkbox', id: 'l-meldingen', checked: lagenState.meldingen });
       aanM.addEventListener('change', () => { lagenState.meldingen = aanM.checked; herteken(); });
-      paneel.append(el('label', { class: 'rij zonder' }, aanM, el('span', { text: 'Meldingen' }), el('span', { class: 'aantal', text: String(alle.length) })));
+      paneel.append(el('label', { class: 'rij zonder' }, aanM, el('span', { text: 'Meldingen' }), el('span', { class: 'aantal', text: String(alle.filter(telt).length) })));
     }
 
     paneel.append(el('h2', { text: 'Soort melding' }));
+    // Vinkje voor signalen die niet als melding tellen (standaard uit)
+    const ookS = el('input', { type: 'checkbox', id: 'f-ook-signalen', checked: state.ookSignalen });
+    ookS.addEventListener('change', () => { state.ookSignalen = ookS.checked; herteken(); });
+    paneel.append(el('label', { class: 'rij zonder', title: 'Signalen die de meldingsdrempels of de minimale score per vlak niet halen. Ze blijven te beoordelen.' },
+      ookS, el('span', { text: 'Ook signalen tonen die niet als melding tellen' }), el('span')));
+    paneel.append(el('p', { class: 'klein', text: 'Per soort: meldingen (signalen).' }));
     Object.keys(typeInfo).forEach((t) => {
       const n = aantalType(t), info = typeInfo[t];
+      const nMeld = alle.filter((f) => f.properties.type === t && telt(f)).length;
       const cb = el('input', { type: 'checkbox', id: 'f-t-' + t, checked: state.types.has(t) });
       cb.addEventListener('change', () => { cb.checked ? state.types.add(t) : state.types.delete(t); herteken(); });
-      paneel.append(el('label', { class: 'rij' + (n === 0 ? ' nul' : ''), title: info.uitleg || '' },
+      paneel.append(el('label', { class: 'rij' + (nMeld === 0 ? ' nul' : ''), title: info.uitleg || '' },
         cb,
         el('span', { class: 'swatch', style: `border-color:${typeKleur[t]};background:${typeKleur[t]}66` }),
         el('span', { text: info.label }),
-        el('span', { class: 'aantal', text: String(n) })));
+        el('span', { class: 'aantal', text: `${nMeld} (${n})` })));
     });
 
     paneel.append(el('h2', { text: 'Ernst' }));
@@ -421,9 +435,11 @@
 
     const over = el('details', { class: 'over' }, el('summary', { text: 'Over deze meldingen' }));
     const d = meta.drempels || {};
+    const sc = meta.score;
     over.append(
       el('p', { class: 'klein', text: meta.let_op || '' }),
       el('p', { class: 'klein', text: `Drempels: klein vlak < ${d.klein_vlak_m2} m², overlap > ${d.overlap_m2} m².` }),
+      sc ? el('p', { class: 'klein', text: `${sc.uitleg} Gewichten: ${Object.entries(sc.gewichten).map(([k, v]) => k + ' ' + v).join(', ')}; minimale score ${sc.minimum}; info telt ${sc.info_telt_mee ? 'wel' : 'niet'} mee. Strengere drempels voor een melding: ${Object.entries(sc.drempels_melding || {}).map(([k, v]) => k + ' ' + v).join(', ')}.` }) : null,
       el('p', { class: 'klein', text: 'Beoordelingen worden alleen in deze browser bewaard. Exporteer ze (onderaan) om ze te delen of als testset te gebruiken. Houd voorbeelden voor het kiezen van drempels gescheiden van locaties voor de eindtoets.' }));
     paneel.append(over);
     if (actief && $(actief)) $(actief).focus();
@@ -432,7 +448,7 @@
   function werkVoortgangBij(feats) {
     const beoordeeld = alle.filter((f) => statusVan(f.properties.id) !== 'onbeoordeeld').length;
     const tekst = $('voortgangtekst'), balk = $('voortgangbalk');
-    if (tekst) tekst.textContent = `${feats.length} van ${alle.length} meldingen zichtbaar. ${beoordeeld} van ${alle.length} beoordeeld.`;
+    if (tekst) tekst.textContent = `${feats.length} van ${alle.length} signalen zichtbaar (${alle.filter(telt).length} tellen als melding). ${beoordeeld} van ${alle.length} beoordeeld.`;
     if (balk) balk.style.width = (alle.length ? (100 * beoordeeld / alle.length) : 0) + '%';
   }
 
@@ -452,6 +468,7 @@
     state.ernsten = new Set(alle.map((f) => f.properties.ernst));
     state.status = 'alle';
     state.zoek = '';
+    state.ookSignalen = false;
     lagenState.vlakken = true;
     lagenState.meldingen = true;
     lagenState.klassen = new Set(vlakkenMeta.klassen || []);
@@ -518,6 +535,12 @@
       el('div', {}, el('strong', { text: info.label }), ' ', el('span', { class: 'badge ' + p.ernst, text: p.ernst })),
       el('p', { class: 'klein', text: info.uitleg || '' }),
       el('dl', { class: 'kenmerken' },
+        // Regel B: telt dit signaal als melding, waarom, en de score van het vlak
+        p.telt_als_melding != null ? [
+          el('dt', { text: 'Telt als melding' }), el('dd', {}, el('strong', { text: p.telt_als_melding ? 'Ja' : 'Nee, alleen signaal' })),
+          el('dt', { text: 'Waarom' }), el('dd', { text: p.reden_melding || '-' }),
+          el('dt', { text: 'Score van het vlak' }), el('dd', { text: p.score_vlak != null ? String(p.score_vlak) + (meta.score ? ` (minimaal ${meta.score.minimum})` : '') : '-' }),
+        ] : null,
         el('dt', { text: 'Toelichting' }), el('dd', { text: p.toelichting || '-' }),
         el('dt', { text: 'lokaal_id' }), el('dd', { text: p.lokaal_id || '-' }),
         el('dt', { text: 'Bronhouder' }), el('dd', { text: p.bronhouder || '-' }),
@@ -639,7 +662,7 @@
     resetFilters();
 
     const gen = meta.gegenereerd_utc ? new Date(meta.gegenereerd_utc).toLocaleString('nl-NL') : '';
-    $('bronregel').textContent = `${alle.length} meldingen uit ${meta.aantal_objecten != null ? meta.aantal_objecten : '?'} objecten (${meta.bronbestand || 'onbekende bron'})${gen ? ', gegenereerd ' + gen : ''}`;
+    $('bronregel').textContent = `${alle.filter(telt).length} meldingen (${alle.length} signalen) uit ${meta.aantal_objecten != null ? meta.aantal_objecten : '?'} objecten (${meta.bronbestand || 'onbekende bron'})${gen ? ', gegenereerd ' + gen : ''}`;
     $('letop').textContent = meta.let_op || 'Een melding is een signaal en geen vastgestelde fout.';
     herteken({ zoom: true, vlakken: true });
     tekenDetail();

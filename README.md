@@ -6,13 +6,30 @@ Eerste werkende prototype voor Team 7, Gemeente IJsselstein. Het doet drie dinge
 2. **Karteren**: `dashboard/index.html` toont op een kaart met de PDOK-luchtfoto eronder alle 824 BGT-vlakken van het testgebied, gekleurd per soort groen, met de meldingen erbovenop.
 3. **Beoordelen**: een medewerker (of jullie zelf) markeert elke melding als terecht, onterecht of onzeker. Dat levert de testset van beoordeelde locaties op die jullie Data Mining Goals vragen.
 
-Een melding is een **signaal**, geen vastgestelde fout. De drempels (klein vlak < 5 m2, overlap > 0,01 m2) zijn verkennende onderzoeksdrempels, geen BGT-normen.
+Een melding is een **signaal**, geen vastgestelde fout. Sinds ronde 1 (26-11-2026) is er onderscheid tussen **signalen** (alles wat de controles vinden, 353) en **meldingen** (de signalen die echt meetellen, 24). Zie [Signalen en meldingen](#signalen-en-meldingen-ronde-1) hieronder en [CHANGELOG.md](CHANGELOG.md) voor wat er per ronde is veranderd. Alle drempels staan in `drempels.json`.
+
+## Snel opnieuw bouwen
+
+```
+pip install -r requirements.txt
+python bouw_dashboard.py
+```
+
+`bouw_dashboard.py` zet de bestaande uitvoer eerst in `oud/<tijdstempel>/` en draait daarna de hele keten: `maak_meldingen.py`, `groensignaal.py` (2026 en de jaarparen 2022–2023, 2023–2024, 2024–2026, 2025–2026, met OpenCV-groenherkenning) en twee keer `voeg_samen.py`. Opties: `--zonder-opencv`, `--info-telt-mee`, `--drempel NAAM=WAARDE` (herhaalbaar).
 
 ## Mappen
 
 ```
+bouw_dashboard.py          bouwt alles opnieuw (zie hierboven)
+drempels.json              alle drempels, met onderbouwing (signaal, melding, score, opencv)
+drempels.py                leest drempels.json en --drempel NAAM=WAARDE (gebruikt door alle scripts)
 maak_meldingen.py          controles -> meldingen.geojson en bgt_vlakken.geojson
-requirements.txt           shapely en pyproj (dezelfde versies als in het rapport)
+groensignaal.py            groensignaal uit de luchtfoto -> meldingen_groen*.geojson en CSV's in data/
+groen_opencv.py            OpenCV-groenmasker en schaduwfilter (uit DMG 1/2)
+voeg_samen.py              voegt meldingsbestanden samen en berekent de score per vlak
+typen_verschil_algemeen.json  algemene label/uitleg voor de verschilmeldingen
+requirements.txt           shapely, pyproj, numpy, rasterio, opencv-python
+CHANGELOG.md               wat er per ronde is veranderd
 data/                      bewaarde werkset BGT_testgebied_actueel.geojson (824 objecten)
 dashboard/
   index.html               de kaartpagina (geen build-stap)
@@ -46,7 +63,9 @@ en open daarna http://localhost:8000 in je browser.
 
 ## Wat staat erin (op de bewaarde werkset)
 
-| Soort melding | Aantal | Ernst |
+Aantal **signalen** van `maak_meldingen.py` (met de signaaldrempels). Hoeveel daarvan als melding tellen, staat in [Signalen en meldingen](#signalen-en-meldingen-ronde-1).
+
+| Soort signaal | Aantal | Ernst |
 | --- | --- | --- |
 | Plus-kenmerk onbekend (groenvoorziening) | 42 | laag |
 | Klein vlak (< 5 m2) | 67 | laag |
@@ -57,6 +76,103 @@ en open daarna http://localhost:8000 in je browser.
 Dit komt overeen met de cijfers in het Data Quality Rapport. De controles met nul meldingen zijn bewust zichtbaar in het dashboard: ze zijn uitgevoerd en niets gevonden. Op een bewust kapotte kopie van de data (ongeldige vorm, overlap, dubbel record, leeg veld, ongeldige waarde) slaan ze alle aan.
 
 Een object kan meerdere meldingen hebben (bijvoorbeeld randobject en plus onbekend). Die liggen dan op de kaart op elkaar; in de lijst staan ze apart.
+
+## Signalen en meldingen (ronde 1)
+
+Feedback van de gemeente (26-11-2026): het dashboard gaf te snel een melding. Daarom wordt nu onderscheid gemaakt tussen **signalen** en **meldingen**. Zie ook [CHANGELOG.md](CHANGELOG.md).
+
+### Voor wie het project overneemt: signaal of melding?
+
+Elk script zeeft twee keer. De **signaalzeef** is ruim (de oorspronkelijke drempels). Alles wat erdoor komt, staat in de meldingsbestanden en krijgt een vast ID (M-, G-, V-, W-, X-, Y-). De **meldingszeef** is streng en bepaalt welke signalen als melding meetellen (`telt_als_melding`). Er wordt dus niets weggegooid: een signaal dat niet meetelt, blijft in het bestand en blijft te beoordelen, en de ID's (en daarmee bestaande beoordelingen in de browser) blijven gelijk. **Pas alleen het deel "melding" in `drempels.json` aan als je meer of minder meldingen wilt.** Het deel "signaal" aanpassen verandert welke signalen er zijn en daarmee de ID's.
+
+### Drempels: oud en nieuw
+
+Alle drempels staan in `drempels.json`, met de onderbouwing erbij. Per keer overschrijven kan in elk script met `--drempel NAAM=WAARDE`, bijvoorbeeld `--drempel KLEIN_M2=3` of `--drempel score.minimum=3`. Een naam zonder punt gaat naar "melding" als hij daar staat, anders naar "signaal". Bij een onbekende naam of een verkeerd soort waarde stopt het script.
+
+| Drempel | Signaal (oud) | Melding (nieuw) | Onderbouwing |
+| --- | --- | --- | --- |
+| `KLEIN_M2` | 5 m² | **2 m²** | Signaal: verkennende drempel uit het Data Quality Rapport. Melding: vastgesteld in ronde 1; 2 m² = 32 pixels van 0,25 m. 2 van de 67 klein-vlak-signalen halen hem. Waarom precies 2: navragen. |
+| `OVERLAP_M2` | 0,01 m² | 0,01 m² | 10 × 10 cm; kleinere overlap is afronding. Elke echte overlap is een topologiefout. |
+| `LAAG_AANDEEL` | 0,20 | **0,10** | Melding alleen als RGB én infrarood vrijwel geen groen zien (< 10%). 0,10 was de laagste waarde in de oorspronkelijke gevoeligheidstest. 11 van de 36 mogelijk-verhard-signalen halen hem. |
+| `HOOG_AANDEEL` | 0,50 | 0,50 | Duidelijk groen volgens één index. |
+| `MIN_PIXELS` | 16 (1 m²) | **64 (4 m²)** | Bij kleine vlakken is een groot deel van de pixels randpixel (dak, stoep). Waarom precies 64: navragen. |
+| `MIN_DEKKING` | 0,80 | 0,80 | Onder 80% van het vlak op de foto geen oordeel (randobjecten). |
+| `VERANDERING_DREMPEL` | 0,40 | 0,40 | Zie hieronder. |
+| `EXG_DREMPEL`, `NDVI_DREMPEL`, `MIN_KLASSE` | 0,07 / 0,25 / 10 | – | Alleen signaal: deze bepalen hoe het groen wordt gemeten, niet of iets een melding is. |
+
+**`VERANDERING_DREMPEL` blijft 0,40.** Bij 0,50 vielen twee nagekeken echte veranderingen weg: X-0001 (doolhofhaag gesnoeid) en X-0008 (terrein heringericht). Dit berust op een klein aantal nagekeken meldingen en moet opnieuw bekeken worden als er beoordelingen uit het dashboard zijn. **X-0001 en X-0008 tellen niet mee in de eindtoets**, omdat ze gebruikt zijn om de drempel te kiezen.
+
+### De score per BGT-vlak (regel B)
+
+1. Elk signaal krijgt van zijn script `haalt_meldingsdrempels` (ja/nee) en `reden_drempels`.
+2. `voeg_samen.py` telt per BGT-vlak (lokaal_id) de gewichten op van alle signalen die de meldingsdrempels halen, **over alle samengevoegde bestanden samen**: hoog 3, midden 2, laag 1, info 0. Dat is `score_vlak`.
+3. Een signaal telt als melding (`telt_als_melding`) als het zelf de meldingsdrempels haalt, het geen info is, en de score van zijn vlak **minstens 2** is.
+
+Zo geeft één los laag-signaal geen melding, maar één midden- of hoog-signaal wel, en twee laag-signalen op hetzelfde vlak ook. Voorbeeld: M-0005 (plus-kenmerk onbekend, laag, 1) telt mee omdat X-0001 (groen afgenomen, midden, 2) op hetzelfde vlak ligt: score 3. In `reden_melding` staat bij elk signaal waarom het wel of niet meetelt.
+
+- **Groen afgenomen** heeft sinds ronde 1 ernst **midden** (was laag), zodat een afname op zichzelf de score van 2 haalt.
+- **Info telt standaard niet mee** (randobject, open ruimte, groensignaal tegenstrijdig, groen toegenomen). Met `--info-telt-mee` (bij `voeg_samen.py` of `bouw_dashboard.py`) tellen ze wel mee als hun vlak de minimale score haalt.
+- **Groen toegenomen (info) telt niet als melding, maar blijft als signaal te beoordelen**, zodat beide richtingen van DM-02 (afname én toename) toetsbaar blijven.
+- Gewichten, minimum en info staan in `drempels.json` onder "score" (bijv. `--drempel score.gewichten.laag=2`).
+
+### Aantallen per soort (`meldingen_alle_v3.geojson`, met en zonder OpenCV gelijk)
+
+| Soort | Ernst | Meldingen | Signalen |
+| --- | --- | --- | --- |
+| Ongeldige geometrie, overlap, dubbele geometrie, dubbel lokaal_id, leeg basisveld, waarde buiten domein | hoog | 0 | 0 |
+| Plus-kenmerk onbekend | laag | 1 | 42 |
+| Klein vlak | laag | 0 | 67 |
+| Randobject | info | 0 | 86 |
+| Ingesloten open ruimte | info | 0 | 34 |
+| Mogelijk verhard of kaal | midden | 11 | 36 |
+| Groensignaal tegenstrijdig | info | 0 | 50 |
+| Groen afgenomen | midden | 12 | 13 |
+| Groen toegenomen | info | 0 | 25 |
+| **Totaal** | | **24** | **353** |
+
+- Klein vlak: 2 signalen zijn kleiner dan 2 m², maar hun vlak haalt geen score 2 (laag = 1).
+- Groen afgenomen: X-0011 valt af, omdat het vlak 51 pixels heeft (minder dan 64).
+- Op een bewust kapotte kopie van de data (ongeldige vorm, overlap, dubbele vorm, dubbel lokaal_id, leeg veld, ongeldige waarde) slaan alle zes hoog-controles nog aan en tellen ze als melding (getest op 30-11-2026).
+
+### De 24 meldingen
+
+| ID | Type | Vlak (lokaal_id) | Soort groen | Score vlak | Korte reden |
+| --- | --- | --- | --- | --- | --- |
+| G-0007 | Mogelijk verhard of kaal | `G0353.3aa107110e0d431eada657b84fd84886` | gras- en kruidachtigen | 2 | Groene pixels ExG 3%, NDVI 3% (100 px) |
+| G-0011 | Mogelijk verhard of kaal | `G0353.506926f3c6644b04ac1eb46e54d0f2b8` | heesters | 2 | Groene pixels ExG 2%, NDVI 3% (183 px) |
+| G-0013 | Mogelijk verhard of kaal | `G0353.713a4961d58849f0841120b7443b4027` | gras- en kruidachtigen | 2 | Groene pixels ExG 0%, NDVI 0% (416 px) |
+| G-0015 | Mogelijk verhard of kaal | `G0353.753ab362edd14adfae211e0ec3eda913` | heesters | 2 | Groene pixels ExG 0%, NDVI 2% (200 px) |
+| G-0020 | Mogelijk verhard of kaal | `G0353.88483ce2874349f287309e5cff69155f` | heesters | 4 | Groene pixels ExG 0%, NDVI 2% (777 px); zelfde vlak als X-0007 |
+| G-0023 | Mogelijk verhard of kaal | `G0353.cd94b41278e0477b95b9e94d1ec3d9f7` | heesters | 4 | Groene pixels ExG 4%, NDVI 9% (179 px); zelfde vlak als X-0009 |
+| G-0027 | Mogelijk verhard of kaal | `G0353.d99f3956b9be4368b1f80e70326e40e9` | heesters | 2 | Groene pixels ExG 0%, NDVI 0% (69 px) |
+| G-0030 | Mogelijk verhard of kaal | `G0353.dfde5eda851b40e89b952d242f36a9ed` | gras- en kruidachtigen | 2 | Groene pixels ExG 0%, NDVI 0% (113 px) |
+| G-0031 | Mogelijk verhard of kaal | `G0353.e0b49cb03e5d4485af0814ef03c7199b` | gras- en kruidachtigen | 2 | Groene pixels ExG 0%, NDVI 0% (85 px) |
+| G-0033 | Mogelijk verhard of kaal | `G0353.e81ec60fb2ae4ace87260f124fbc0182` | bosplantsoen | 2 | Groene pixels ExG 0%, NDVI 1% (552 px) |
+| G-0034 | Mogelijk verhard of kaal | `G0353.ee0021471a8e4a5d9b71e6508cebbc8d` | heesters | 2 | Groene pixels ExG 0%, NDVI 0% (362 px) |
+| M-0005 | Plus-kenmerk onbekend | `G0344.f2502ae5d091489585d14f05b95a6443` | plus onbekend | 3 | Plus-kenmerk leeg; telt mee door X-0001 op hetzelfde vlak (score 1 + 2) |
+| X-0001 | Groen afgenomen | `G0344.f2502ae5d091489585d14f05b95a6443` | plus onbekend | 3 | 2024→2026: afwijking ExG -41 pp, NDVI -68 pp; zelfde vlak als M-0005; gebruikt voor de drempelkeuze, niet in de eindtoets |
+| X-0002 | Groen afgenomen | `G0353.18b0b347f33748c5b6c23b99313337d7` | heesters | 2 | 2024→2026: afwijking ExG -54 pp, NDVI -80 pp |
+| X-0003 | Groen afgenomen | `G0353.1cc834b8944c4a4e859336fb1a80f594` | gras- en kruidachtigen | 2 | 2024→2026: afwijking ExG -68 pp, NDVI -67 pp |
+| X-0004 | Groen afgenomen | `G0353.1ff4bcfff2b54cb683e029e1f40fc3f6` | gras- en kruidachtigen | 2 | 2024→2026: afwijking ExG -41 pp, NDVI -51 pp |
+| X-0005 | Groen afgenomen | `G0353.532babf7dbde48089d5bf67cfa6bb0c5` | heesters | 2 | 2024→2026: afwijking ExG -59 pp, NDVI -97 pp |
+| X-0006 | Groen afgenomen | `G0353.685ed203a0d44bb095a6279786c38402` | heesters | 2 | 2024→2026: afwijking ExG -71 pp, NDVI -71 pp |
+| X-0007 | Groen afgenomen | `G0353.88483ce2874349f287309e5cff69155f` | heesters | 4 | 2024→2026: afwijking ExG -100 pp, NDVI -88 pp; zelfde vlak als G-0020 |
+| X-0008 | Groen afgenomen | `G0353.9120a10b2cbb44ef9a07b9acaed2c3da` | heesters | 2 | 2024→2026: afwijking ExG -40 pp, NDVI -53 pp; gebruikt voor de drempelkeuze, niet in de eindtoets |
+| X-0009 | Groen afgenomen | `G0353.cd94b41278e0477b95b9e94d1ec3d9f7` | heesters | 4 | 2024→2026: afwijking ExG -47 pp, NDVI -57 pp; zelfde vlak als G-0023 |
+| X-0010 | Groen afgenomen | `G0353.d4b3a8d478944324902ca57203a2a914` | heesters | 2 | 2024→2026: afwijking ExG -51 pp, NDVI -64 pp |
+| X-0012 | Groen afgenomen | `G0353.ebe43ca49d3f46f7a410ad2fc3cd062f` | gras- en kruidachtigen | 2 | 2024→2026: afwijking ExG -82 pp, NDVI -67 pp |
+| X-0013 | Groen afgenomen | `G0353.f5609bf68936417696661a4592f56a46` | bosplantsoen | 2 | 2024→2026: afwijking ExG -41 pp, NDVI -83 pp |
+
+### In het dashboard
+
+- Standaard zie je alleen de 24 meldingen. Met het vinkje **"Ook signalen tonen die niet als melding tellen"** (tabblad Filters) zie je alle 353 signalen; die zijn dan dun en gestippeld getekend.
+- Per soort staat **"meldingen (signalen)"**, bijvoorbeeld "11 (36)".
+- In het detailpaneel staat of het signaal **meetelt**, **waarom**, en de **score van het vlak**.
+- Oudere bestanden zonder `telt_als_melding` werken nog: dan telt alles als melding.
+
+### OpenCV-groenherkenning (ronde 2)
+
+`groensignaal.py --opencv` berekent per BGT-vlak ook het aandeel groen volgens de OpenCV-methode van DMG 1/2 (`groen_opencv.py`, HSV-grenzen 30–95 / 25–255 / 20–255, opening 3×3). Dat staat alleen in de CSV's in `data/` (`ocv_aandeel`, bij `--vergelijk` per jaar plus het verschil en `ocv_schaduw_weggelaten`), niet in de meldingen. Het schaduwfilter van DMG 2 (V < 60 in een van beide jaren) staat aan/uit in `drempels.json` onder "opencv". `bouw_dashboard.py` draait OpenCV standaard mee; met en zonder OpenCV zijn de meldingsbestanden gelijk.
 
 ## De BGT-vlakken op de kaart
 
@@ -85,7 +201,7 @@ Dat zijn 808 groenvoorzieningen en 16 graslandvlakken, samen 824. Elke soort kun
 
 ## Formaat van meldingen.geojson
 
-Elke feature heeft deze properties: `id`, `type`, `ernst`, `toelichting`, `lokaal_id`, `bronhouder`, `fysiek_voorkomen`, `plus_fysiek_voorkomen`, `registratiejaar`, `oppervlakte_m2`. Bovenaan staat `metadata` met onder andere het bronbestand, de SHA-256 ervan, de drempels en per soort een label, ernst en uitleg.
+Elke feature heeft deze properties: `id`, `type`, `ernst`, `toelichting`, `lokaal_id`, `bronhouder`, `fysiek_voorkomen`, `plus_fysiek_voorkomen`, `registratiejaar`, `oppervlakte_m2`, en sinds ronde 1 `haalt_meldingsdrempels` en `reden_drempels`. In de samengevoegde bestanden (uit `voeg_samen.py`) komen daar `score_vlak`, `telt_als_melding` en `reden_melding` bij, en in de metadata `meldingen_per_type` en `score`. Bovenaan staat `metadata` met onder andere het bronbestand, de SHA-256 ervan, de drempels en per soort een label, ernst en uitleg.
 
 ## Volgende stap: groensignaal toevoegen
 
@@ -96,7 +212,7 @@ Het dashboard leest de soorten uit `metadata.typen` en kleurt ze automatisch. Ee
 `groensignaal.py` berekent per BGT-vlak hoe groen het op de luchtfoto van 2026 is en markeert vlakken waar BGT en foto elkaar tegenspreken. Het schrijft naar een **apart bestand** en verandert niets aan `meldingen.geojson`.
 
 ```
-pip install -r requirements.txt numpy rasterio
+pip install -r requirements.txt
 python groensignaal.py data/BGT_testgebied_actueel.geojson --uitvoer dashboard/meldingen_groen.geojson
 ```
 
@@ -126,7 +242,7 @@ Alles hieronder komt uit de WMS GetCapabilities van PDOK en de metadata in het N
 - **NDVI = (NIR − R) / (NIR + R)** uit de infraroodfoto.
 - Per vlak, op de pixels waarvan het middelpunt in het vlak valt: **gemiddelde, mediaan en aandeel pixels boven de drempel**. Ook het aantal pixels en de dekking, dat is welk deel van het vlak op de foto staat. Alles staat in `data/groensignaal_per_vlak.csv` (scheidingsteken `;`).
 
-### Drempels (verkennend, bovenaan in het script)
+### Drempels (verkennend, in `drempels.json`, deel "signaal")
 
 | Constante | Waarde | Hoe gekozen |
 | --- | --- | --- |
@@ -227,7 +343,7 @@ Het afkappen zorgt ervoor dat een vlak dat in beide jaren al groen was (bijvoorb
 
 | Type | Ernst | Wanneer |
 | --- | --- | --- |
-| `groen_afgenomen` (Groen afgenomen (experimenteel, seizoensgevoelig)) | laag | Afwijking ≤ −0,40 bij ExG én NDVI. In de uitleg staat dat de jaren verschillend in blad zijn opgenomen. |
+| `groen_afgenomen` (Groen afgenomen (experimenteel, seizoensgevoelig)) | midden (tot ronde 1: laag) | Afwijking ≤ −0,40 bij ExG én NDVI. In de uitleg staat dat de jaren verschillend in blad zijn opgenomen. |
 | `groen_toegenomen` (Groen toegenomen) | info | Afwijking ≥ +0,40 bij ExG én NDVI |
 
 **Drempel `VERANDERING_DREMPEL` = 0,40.** De robuuste spreiding (1,4826 × MAD) van de afwijking is 0,33 voor ExG en 0,28 voor NDVI. 0,40 ligt boven één spreiding van beide, en beide indexen moeten dezelfde kant op wijzen. Gevoeligheid op deze werkset:
