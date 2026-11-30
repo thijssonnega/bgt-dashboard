@@ -315,6 +315,8 @@ def maak_meldingen(pad, d=None):
                 'reden_drempels': m['reden'],
                 # Ronde 3: OpenCV beoordeelt alleen groensignalen; deze soorten niet.
                 'opencv_oordeel': 'n.v.t.',
+                # Ronde 5 (proef): AHN beoordeelt alleen "mogelijk verhard".
+                'ahn_oordeel': 'n.v.t.',
             },
         })
 

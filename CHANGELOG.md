@@ -1,5 +1,26 @@
 # Wijzigingen
 
+## Ronde 5 (30-11-2026): AHN-proef
+
+**Aanleiding.** Handmatige beoordeling van de 11 meldingen (export `data/beoordelingen_2026-11-30.csv`, gedaan vóór de AHN-check): 5 terecht, 3 onzeker, 3 fout. Een deel van de fouten zou komen door struiken of donker groen dat op de foto niet groen lijkt, maar wel hoogte heeft.
+
+**Wat is toegevoegd (proef; de meldingen veranderen niet)**
+- `download_ahn.py`: AHN DSM en DTM (0,5 m) via de PDOK-WCS, alleen voor het gebied van de signalen mogelijk verhard. PDOK levert **AHN4**, ingewonnen van 30-11-2019 t/m 25-03-2022 (bladloos seizoen); AHN5 en AHN6 staan niet bij PDOK. De bestanden staan in `data/ahn/`, dat in `.gitignore` staat. `bouw_dashboard.py` roept het script aan (en hergebruikt bestaande bestanden).
+- `groensignaal.py`: nDSM = DSM − DTM. Per vlak met signaal mogelijk verhard: het aandeel pixels tussen 0,5 en 15 m, de mediaanhoogte, de dekking, en `ahn_oordeel` ("begroeiing aanwezig" / "geen begroeiing" / "geen data"). Andere soorten krijgen "n.v.t.".
+- `drempels.json` → "ahn_proef": `AHN_MIN_HOOGTE` 0,5, `AHN_MAX_HOOGTE` 15, `AHN_MIN_AANDEEL` 0,30, gemarkeerd als proef.
+- Dashboard: AHN-oordeel, aandeel en mediaanhoogte in het detailpaneel; vinkje "Alleen meldingen zonder begroeiing volgens AHN (proef)", standaard uit.
+- `vergelijk_ahn.py`: zet de handmatige beoordeling naast het AHN-oordeel, bij 0,30 en ter vergelijking bij 0,20 en 0,50.
+- `telt_als_melding` en alle ID's zijn ongewijzigd: 11 meldingen (353 signalen). Met het AHN-vinkje aan blijven er 7 over.
+
+**Resultaat van de vergelijking.** "Begroeiing aanwezig" bij 1 van de 3 foute (G-0023), 1 van de 3 onzekere (G-0034) en 2 van de 5 terechte meldingen (G-0015, G-0033). Die laatste 2 zouden ten onrechte worden weggefilterd. Bij 0,20, 0,30 en 0,50 is de uitkomst gelijk, omdat de aandelen 0–6% of 55–100% zijn. Op deze 11 meldingen onderscheidt AHN fout niet van terecht. De drempels zijn niet aangepast.
+
+**Open punten**
+- AHN4 (2019–2022) is 4 tot 6 jaar ouder dan de luchtfoto van 2026. Een struik die daarna is weggehaald, staat er in AHN nog wel. Nakijken of G-0015 en G-0033 zo'n geval zijn (struik weggehaald na de AHN-opname).
+- AHN5 gebruiken zodra die bij PDOK beschikbaar is.
+- In de beoordelingen is geen oorzaak ingevuld (kolom notitie leeg). Voor de foute meldingen G-0007 en G-0020 (geen hoogte volgens AHN) de oorzaak vastleggen.
+- 11 meldingen is te weinig voor een conclusie. Opnieuw vergelijken met meer beoordeelde signalen (bijv. alle 36 signalen mogelijk verhard: 22 "begroeiing aanwezig", 14 "geen begroeiing").
+- Hoogte zegt niet of iets groen is (schuur, muur, auto tellen ook mee).
+
 ## Ronde 4 (30-11-2026): BGT zegt groen, foto zegt niet groen
 
 **Handmatige beoordeling.** De 12 meldingen "groen afgenomen" bleken geen echte BGT-mutaties: het ging om snoei, seizoen en schaduw, en het vlak is nog steeds groen. X-0001 (doolhofhaag gesnoeid) is nagekeken en is geen BGT-mutatie. We zoeken alleen vlakken die in de BGT groen zijn, maar op de luchtfoto niet meer groen (verhard of kaal).

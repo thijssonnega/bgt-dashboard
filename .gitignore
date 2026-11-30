@@ -4,3 +4,6 @@ oud/
 # Python
 __pycache__/
 *.pyc
+
+# AHN-hoogtedata (opnieuw te downloaden met download_ahn.py)
+data/ahn/
