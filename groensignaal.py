@@ -843,9 +843,72 @@ def collectie(bron_pad, meldingen, typen, prefix, drempels, infos, let_op):
 
 # Maakt de meldingen van de gewone stand (één jaar): voor elk vlak beoordelen,
 # de vlakken met een melding verzamelen en er een bestand van maken.
+# ---------------------------------------------------------------------------
+# AHN-proef (ronde 5): staat er iets met hoogte op een vlak "mogelijk verhard"?
+# Struiken of donker groen lijken op de foto soms niet groen, maar hebben wel
+# hoogte. nDSM = DSM - DTM = hoogte boven de grond. Alleen informatie (veld
+# ahn_oordeel); telt niet mee voor de melding. Bestanden: download_ahn.py.
+# ---------------------------------------------------------------------------
+AHN_GEEN = 1e30      # AHN gebruikt 3,4e38 voor "geen meting"
+
+
+# Leest DSM en DTM en maakt de nDSM. Geeft None als de AHN-bestanden ontbreken;
+# dan krijgen de signalen ahn_oordeel "geen data".
+def laad_ahn(map_data):
+    map_ahn = Path(map_data) / 'ahn'
+    dsm_pad, dtm_pad, info_pad = map_ahn / 'ahn4_dsm_05m.tif', map_ahn / 'ahn4_dtm_05m.tif', map_ahn / 'ahn_info.json'
+    if not (dsm_pad.exists() and dtm_pad.exists()):
+        print(f'  LET OP: geen AHN in {map_ahn} (draai download_ahn.py); ahn_oordeel wordt "geen data".')
+        return None
+    with rasterio.open(dsm_pad) as a, rasterio.open(dtm_pad) as b:
+        if (a.transform, a.shape) != (b.transform, b.shape):
+            raise RuntimeError('AHN: DSM en DTM liggen niet op hetzelfde raster')
+        dsm, dtm, transform = a.read(1), b.read(1), a.transform
+    # Alleen waar DSM én DTM een meting hebben (onder gebouwen en water ontbreekt de DTM).
+    geldig = (dsm < AHN_GEEN) & (dtm < AHN_GEEN)
+    ndsm = np.where(geldig, dsm.astype(np.float64) - dtm.astype(np.float64), np.nan)
+    info = json.loads(info_pad.read_text(encoding='utf-8')) if info_pad.exists() else {}
+    return {'ndsm': ndsm, 'transform': transform, 'info': info}
+
+
+# AHN-oordeel voor één vlak (geometrie in graden, wordt omgezet naar RD).
+def ahn_oordeel(f, ahn):
+    p = dr.waarden(D, 'ahn_proef')
+    laag, hoog, min_aandeel = p['AHN_MIN_HOOGTE'], p['AHN_MAX_HOOGTE'], p['AHN_MIN_AANDEEL']
+    leeg_uit = {'ahn_oordeel': 'geen data', 'ahn_aandeel_begroeiing': None, 'ahn_mediaan_hoogte_m': None, 'ahn_dekking': None}
+    if ahn is None:
+        return {**leeg_uit, 'ahn_reden': 'Geen AHN-bestanden (download_ahn.py).'}
+    naar_rd = Transformer.from_crs(4326, 28992, always_xy=True)
+    g = shapely.transform(shape(f['geometry']), lambda c: np.column_stack(naar_rd.transform(c[:, 0], c[:, 1])))
+    ndsm, transform = ahn['ndsm'], ahn['transform']
+    try:
+        win = from_bounds(*g.bounds, transform=transform).round_offsets(op='floor').round_lengths(op='ceil')
+        win = win.intersection(Window(0, 0, ndsm.shape[1], ndsm.shape[0]))
+    except rasterio.errors.WindowError:
+        return {**leeg_uit, 'ahn_reden': 'Vlak ligt buiten het gedownloade AHN-gebied.'}
+    rijen, kolommen = win.toslices()
+    stuk = ndsm[rijen, kolommen]
+    binnen = ~geometry_mask([mapping(g)], out_shape=stuk.shape, transform=rasterio.windows.transform(win, transform),
+                            all_touched=False)
+    h = stuk[binnen]
+    h = h[np.isfinite(h)]
+    if h.size == 0:
+        return {**leeg_uit, 'ahn_reden': 'Geen geldige AHN-pixels in het vlak (bijv. geen maaiveldmeting).'}
+    aandeel = float(((h >= laag) & (h <= hoog)).mean())
+    mediaan = float(np.median(h))
+    dekking = h.size * 0.25 / g.area if g.area > 0 else 0.0
+    oordeel = 'begroeiing aanwezig' if aandeel >= min_aandeel else 'geen begroeiing'
+    return {'ahn_oordeel': oordeel, 'ahn_aandeel_begroeiing': round(aandeel, 4),
+            'ahn_mediaan_hoogte_m': round(mediaan, 2), 'ahn_dekking': round(min(dekking, 1.0), 4),
+            'ahn_reden': (f'AHN4 nDSM: {aandeel:.0%} van {h.size} geldige pixels tussen {laag:g} en {hoog:g} m, '
+                          f'mediaanhoogte {mediaan:.2f} m. "begroeiing aanwezig" vanaf {min_aandeel:.0%} '
+                          '(AHN_MIN_AANDEEL, proef). Alleen informatie.')}
+
+
 # rijen_eerder (ronde 4): de groenwaarden van hetzelfde vlak in het eerdere jaar,
 # alleen voor het informatieveld eerder_groen bij mogelijk verhard.
-def maak_meldingen_groen(bron_pad, rijen, infos, met_cir, rijen_eerder=None, eerder_jaar=None):
+# ahn (ronde 5): ingelezen AHN (laad_ahn) voor het informatieveld ahn_oordeel.
+def maak_meldingen_groen(bron_pad, rijen, infos, met_cir, rijen_eerder=None, eerder_jaar=None, ahn=None):
     features = json.loads(Path(bron_pad).read_bytes())['features']
     meldingen = []
     # De rijen staan in dezelfde volgorde als de vlakken, dus we kunnen ze
@@ -854,8 +917,9 @@ def maak_meldingen_groen(bron_pad, rijen, infos, met_cir, rijen_eerder=None, eer
         typ = beoordeel(rij, met_cir)
         if typ:
             extra = ({'bgt_groen': bgt_groen(f['properties']),
-                      **eerder_groen(rijen_eerder[i] if rijen_eerder else None, eerder_jaar)}
-                     if typ == 'mogelijk_verhard' else {})
+                      **eerder_groen(rijen_eerder[i] if rijen_eerder else None, eerder_jaar),
+                      **ahn_oordeel(f, ahn)}
+                     if typ == 'mogelijk_verhard' else {'ahn_oordeel': 'n.v.t.'})
             meldingen.append((typ, f, toelichting(rij, met_cir), rij['oppervlakte_m2'],
                               *zeef_groen(rij, typ, met_cir, f['properties']), *ocv_oordeel_groen(rij, typ), extra))
     # Zonder infrarood kan "tegenstrijdig" niet voorkomen, dus dat type laten we dan weg.
@@ -1077,7 +1141,7 @@ def maak_meldingen_verschil(bron_pad, rijen, infos, jaar_oud, jaar_nieuw, prefix
         if typ:
             meldingen.append((typ, f, toelichting_verschil(rij, jaar_oud, jaar_nieuw, f['properties']),
                               rij['oppervlakte_m2'], *zeef_verschil(rij, typ),
-                              *ocv_oordeel_verschil(rij, typ, jaar_oud, jaar_nieuw)))
+                              *ocv_oordeel_verschil(rij, typ, jaar_oud, jaar_nieuw), {'ahn_oordeel': 'n.v.t.'}))
     # Een waarschuwingstekst voor het hele bestand, met het seizoen erin.
     if (jaar_oud, jaar_nieuw) == OORSPRONKELIJK_PAAR:
         let_op = (f'Een melding is een signaal en geen vastgestelde fout. De luchtfoto\'s van {jaar_oud} '
@@ -1216,7 +1280,14 @@ def main():
                                    download('cir', args.data, eerder_jaar)[0])
         except RuntimeError as e:
             print(f'  LET OP: luchtfoto {eerder_jaar} niet gelukt; eerder_groen wordt "geen waarde".\n  {e}')
-    resultaat = maak_meldingen_groen(args.bestand, rijen, infos, met_cir, rijen_eerder, eerder_jaar)
+    # Ronde 5, proef: AHN-hoogte per vlak "mogelijk verhard" (alleen informatie).
+    ahn = laad_ahn(args.data)
+    resultaat = maak_meldingen_groen(args.bestand, rijen, infos, met_cir, rijen_eerder, eerder_jaar, ahn)
+    if ahn is not None:
+        resultaat['metadata']['ahn_proef'] = {
+            **{k: v for k, v in ahn['info'].items() if k in ('ahn_versie', 'inwinperiode_metadata', 'opmerking', 'service', 'bbox_rd')},
+            'drempels': dr.waarden(D, 'ahn_proef'),
+            'uitleg': 'Proef: ahn_oordeel is alleen informatie en telt niet mee voor de meldingen.'}
     uit.parent.mkdir(parents=True, exist_ok=True)
     uit.write_text(json.dumps(resultaat, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     print(f"  {len(resultaat['features'])} meldingen -> {uit}")

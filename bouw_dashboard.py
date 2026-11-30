@@ -5,6 +5,7 @@
 #    nooit iets verloren gaat en de andere scripts (die niets overschrijven)
 #    gewoon kunnen draaien.
 # 2. Daarna draait het de hele keten:
+#    download_ahn.py        -> data/ahn/ (AHN4 DSM/DTM, proef; hergebruikt als ze er al zijn)
 #    maak_meldingen.py      -> dashboard/meldingen.geojson en bgt_vlakken.geojson
 #    groensignaal.py        -> dashboard/meldingen_groen.geojson (2026)
 #    groensignaal.py --vergelijk voor 2022-2023, 2023-2024, 2024-2026 en 2025-2026
@@ -89,6 +90,9 @@ def main():
     opencv = [] if args.zonder_opencv else ['--opencv']
     info = ['--info-telt-mee'] if args.info_telt_mee else []
 
+    # AHN (proef, ronde 5) vóór het opzijzetten: download_ahn.py bepaalt het
+    # gebied uit dashboard/meldingen_groen.geojson en hergebruikt bestaande bestanden.
+    draai('download_ahn.py')
     zet_opzij()
     draai('maak_meldingen.py', WERKSET, '--uitvoer', 'dashboard/meldingen.geojson', *drempel_opties)
     draai('groensignaal.py', WERKSET, '--uitvoer', 'dashboard/meldingen_groen.geojson', *opencv, *drempel_opties)

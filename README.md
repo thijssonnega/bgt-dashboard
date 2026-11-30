@@ -27,6 +27,8 @@ maak_meldingen.py          controles -> meldingen.geojson en bgt_vlakken.geojson
 groensignaal.py            groensignaal uit de luchtfoto -> meldingen_groen*.geojson en CSV's in data/
 groen_opencv.py            OpenCV-groenmasker en schaduwfilter (uit DMG 1/2)
 maak_opencv_laag.py        OpenCV-waarden uit de CSV -> dashboard/opencv_vlakken.json (kaartlaag)
+download_ahn.py            AHN4 DSM/DTM (0,5 m) bij PDOK -> data/ahn/ (proef, niet in git)
+vergelijk_ahn.py           handmatige beoordeling naast het AHN-oordeel (proef)
 voeg_samen.py              voegt meldingsbestanden samen en berekent de score per vlak
 typen_verschil_algemeen.json  algemene label/uitleg voor de verschilmeldingen
 requirements.txt           shapely, pyproj, numpy, rasterio, opencv-python
@@ -199,6 +201,46 @@ X-0001 (doolhofhaag gesnoeid) is **bevestigd** (OpenCV −50 procentpunt t.o.v. 
 2. OpenCV is nog niet gevalideerd op deze PDOK-foto's. De HSV-grenzen en de schaduwgrens komen uit de DMG-foto's.
 3. De meldingen en hun ID's zijn in ronde 1 vastgesteld en dienen als basis voor de beoordelingen en de eindtoets. Daarom is OpenCV een extra aanwijzing voor wie beoordeelt ("bevestigd" of "oneens"), en geen stem die bepaalt of iets een melding is.
 
+### AHN-check (proef, ronde 5)
+
+Handmatige beoordeling van de 11 meldingen gaf 5 terecht, 3 onzeker en 3 fout. Een deel van de fouten zou komen door struiken of donker groen die op de foto niet groen lijken, maar wel hoogte hebben. Daarom is als **proef** een hoogtecheck met AHN toegevoegd. **Die verandert de meldingen niet:** `telt_als_melding` en de ID's blijven gelijk.
+
+- **Data:** `download_ahn.py` haalt bij PDOK (WCS `https://service.pdok.nl/rws/ahn/wcs/v1_0`) de DSM en DTM op 0,5 m op, alleen voor het gebied rond de signalen mogelijk verhard (met 10 m rand). De bestanden staan in `data/ahn/` en gaan **niet** mee in git (`.gitignore`). Opnieuw downloaden: `python download_ahn.py --opnieuw`. `bouw_dashboard.py` doet dit automatisch als de bestanden ontbreken.
+- **Versie en inwinjaar:** PDOK levert alleen de actuele AHN, en dat is **AHN4**. Volgens de PDOK-metadata is die ingewonnen van **30-11-2019 t/m 25-03-2022**, in het voorjaar (bladloos seizoen). AHN5 en AHN6 staan niet bij PDOK. Het exacte vliegmoment voor kaartblad 38FN1 (IJsselstein) staat alleen in de vlieglijndata van de AHN-viewer.
+- **Berekening** (`groensignaal.py`, alleen bij signalen mogelijk verhard): nDSM = DSM − DTM, alleen waar DSM én DTM een meting hebben. Per vlak: het aandeel geldige pixels met een hoogte tussen `AHN_MIN_HOOGTE` (0,5 m) en `AHN_MAX_HOOGTE` (15 m), en de mediaanhoogte. Daaruit volgt `ahn_oordeel`: "begroeiing aanwezig" als het aandeel ≥ `AHN_MIN_AANDEEL` (0,30), "geen begroeiing" als het lager is, en "geen data" als AHN ontbreekt. Andere soorten krijgen "n.v.t.". De drempels staan in `drempels.json` onder "ahn_proef" en zijn als proef gemarkeerd.
+- **Dashboard:** in het detailpaneel staan het AHN-oordeel, het aandeel en de mediaanhoogte. Het vinkje **"Alleen meldingen zonder begroeiing volgens AHN (proef)"** staat standaard uit; met het vinkje aan blijven er **7 van de 11** meldingen over.
+
+**Beperkingen**
+- **AHN4 is 4 tot 6 jaar ouder dan de luchtfoto van 2026.** Een struik die na de AHN-opname is weggehaald, staat er in AHN nog wel. Dan zegt AHN "begroeiing aanwezig" bij een vlak dat nu echt kaal of verhard is. Andersom ontbreekt nieuwe aanplant in AHN.
+- AHN4 is in het bladloze seizoen ingewonnen. Bladverliezende struiken geven dan minder laserpunten op de kruin, dus lage of open struiken kunnen te laag uitkomen.
+- Waar de DTM geen meting heeft (onder gebouwen, overkappingen en soms dichte begroeiing), ontbreekt de nDSM. `ahn_dekking` geeft aan welk deel van het vlak een meting heeft; bij G-0023 en G-0033 is dat ongeveer 55–60%.
+- Hoogte zegt niet of iets groen is: een schuur, muur of auto van 0,5–15 m telt ook als "begroeiing aanwezig".
+- De vergelijking hieronder berust op 11 meldingen; dat is te weinig voor een harde conclusie.
+
+**Vergelijking met de handmatige beoordeling** (`python vergelijk_ahn.py data/beoordelingen_2026-11-30.csv`). De beoordelingen zijn gedaan vóór de AHN-check, dus zonder kennis van het AHN-oordeel. "Fout" = "onterecht" in de dashboard-export. De oorzaak was in de export niet ingevuld.
+
+| ID | Mijn oordeel | Oorzaak | ahn_oordeel | Aandeel 0,5–15 m | Mediaanhoogte |
+| --- | --- | --- | --- | --- | --- |
+| G-0007 | fout | niet ingevuld | geen begroeiing | 0% | 0,00 m |
+| G-0011 | onzeker | niet ingevuld | geen begroeiing | 0% | 0,00 m |
+| G-0013 | onzeker | niet ingevuld | geen begroeiing | 1% | 0,00 m |
+| G-0015 | terecht | niet ingevuld | begroeiing aanwezig | 97% | 1,86 m |
+| G-0020 | fout | niet ingevuld | geen begroeiing | 4% | 0,00 m |
+| G-0023 | fout | niet ingevuld | begroeiing aanwezig | 100% | 4,25 m |
+| G-0027 | terecht | niet ingevuld | geen begroeiing | 6% | 0,00 m |
+| G-0030 | terecht | niet ingevuld | geen begroeiing | 0% | 0,00 m |
+| G-0031 | terecht | niet ingevuld | geen begroeiing | 0% | 0,00 m |
+| G-0033 | terecht | niet ingevuld | begroeiing aanwezig | 67% | 0,80 m |
+| G-0034 | onzeker | niet ingevuld | begroeiing aanwezig | 55% | 0,88 m |
+
+| `AHN_MIN_AANDEEL` | Fout met "begroeiing aanwezig" | Onzeker met "begroeiing aanwezig" | Terecht met "begroeiing aanwezig" (ten onrechte weggefilterd) |
+| --- | --- | --- | --- |
+| 0,20 | 1 van 3 | 1 van 3 | 2 van 5 |
+| **0,30** (drempels.json) | **1 van 3** | **1 van 3** | **2 van 5** |
+| 0,50 | 1 van 3 | 1 van 3 | 2 van 5 |
+
+**Uitkomst:** de AHN-check herkent 1 van de 3 foute meldingen (G-0023), maar zou ook 2 van de 5 terechte wegfilteren (G-0015 en G-0033). Bij 0,20, 0,30 en 0,50 is de uitkomst gelijk: de aandelen liggen ver uit elkaar (0–6% of 55–100%), dus de drempel maakt hier niets uit. Op deze 11 meldingen onderscheidt het filter fout niet van terecht: 1 van 3 foute tegenover 2 van 5 terechte krijgen "begroeiing aanwezig". Een mogelijke verklaring voor de terechte meldingen met begroeiing is de leeftijd van AHN4 (2019–2022): daar stond toen mogelijk nog groen dat er nu niet meer staat. Dat is niet nagekeken. De 2 foute meldingen met "geen begroeiing" (G-0007 en G-0020) hebben volgens AHN geen hoogte, dus hun fout komt niet door struiken. Daarom blijft de AHN-check een proef en telt hij niet mee.
+
 ## De BGT-vlakken op de kaart
 
 Onder **Kaartlagen** (tabblad Filters) staan alle 824 BGT-vlakken van het testgebied, gekleurd per soort groen. De soort is het aanvullende kenmerk `plus_fysiek_voorkomen`:
@@ -226,7 +268,7 @@ Dat zijn 808 groenvoorzieningen en 16 graslandvlakken, samen 824. Elke soort kun
 
 ## Formaat van meldingen.geojson
 
-Elke feature heeft deze properties: `id`, `type`, `ernst`, `toelichting`, `lokaal_id`, `bronhouder`, `fysiek_voorkomen`, `plus_fysiek_voorkomen`, `registratiejaar`, `oppervlakte_m2`, en sinds ronde 1 `haalt_meldingsdrempels` en `reden_drempels`. Sinds ronde 3 `opencv_oordeel` (en bij groensignalen `opencv_reden`). Sinds ronde 4 hebben signalen mogelijk verhard ook `bgt_groen` (is het vlak groen in de BGT?) en `eerder_groen`, `eerder_groen_jaar` en `eerder_groen_reden` (alleen informatie). In de samengevoegde bestanden (uit `voeg_samen.py`) komen daar `score_vlak`, `telt_als_melding` en `reden_melding` bij, en in de metadata `meldingen_per_type` en `score`. Bovenaan staat `metadata` met onder andere het bronbestand, de SHA-256 ervan, de drempels en per soort een label, ernst en uitleg.
+Elke feature heeft deze properties: `id`, `type`, `ernst`, `toelichting`, `lokaal_id`, `bronhouder`, `fysiek_voorkomen`, `plus_fysiek_voorkomen`, `registratiejaar`, `oppervlakte_m2`, en sinds ronde 1 `haalt_meldingsdrempels` en `reden_drempels`. Sinds ronde 3 `opencv_oordeel` (en bij groensignalen `opencv_reden`). Sinds ronde 5 (proef) heeft elk signaal `ahn_oordeel` ("n.v.t." behalve bij mogelijk verhard, dat ook `ahn_aandeel_begroeiing`, `ahn_mediaan_hoogte_m`, `ahn_dekking` en `ahn_reden` heeft). Sinds ronde 4 hebben signalen mogelijk verhard ook `bgt_groen` (is het vlak groen in de BGT?) en `eerder_groen`, `eerder_groen_jaar` en `eerder_groen_reden` (alleen informatie). In de samengevoegde bestanden (uit `voeg_samen.py`) komen daar `score_vlak`, `telt_als_melding` en `reden_melding` bij, en in de metadata `meldingen_per_type` en `score`. Bovenaan staat `metadata` met onder andere het bronbestand, de SHA-256 ervan, de drempels en per soort een label, ernst en uitleg.
 
 ## Volgende stap: groensignaal toevoegen
 
