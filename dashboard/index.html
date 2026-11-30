@@ -89,6 +89,8 @@
   #tegelmelding[hidden] { display: none; }
   .leaflet-container { font: inherit; }
   details.over { margin-top: 18px; }
+  .ocvblok { margin: 10px 0; padding: 8px 10px; border: 1px dashed var(--line); border-radius: var(--radius); }
+  .ocvblok p.klein { margin: 4px 0 0; }
   details.over summary { cursor: pointer; font-weight: 600; }
   @media (max-width: 820px) {
     .app { display: flex; flex-direction: column; height: auto; }
@@ -141,6 +143,12 @@
   // meldingen_alle.geojson + meldingen_groen_verschil_2024_2026.geojson (voeg_samen.py --vervang-typen)
   const DATA_URL = 'meldingen_alle_v3.geojson';
   const VLAKKEN_URL = 'bgt_vlakken.geojson';
+  // OpenCV-groen per BGT-vlak (maak_opencv_laag.py). Optioneel: zonder dit bestand werkt alles, zonder OpenCV-laag.
+  const OCV_URL = 'opencv_vlakken.json';
+  const OCV_UITLEG = 'OpenCV is extra informatie (beta) en telt niet mee voor de meldingen.';
+  // Kleur per klasse van groenverandering (BrBG, kleurenblind-veilig: bruin = afname, blauwgroen = toename).
+  const OCV_KLEUR = { afname: '#a6611a', gelijk: '#d9d9d9', toename: '#018571', geen_waarde: '#ffffff' };
+  const OCV_LABEL = { afname: 'Afname', gelijk: 'Gelijk', toename: 'Toename', geen_waarde: 'Geen OpenCV-waarde' };
   // Kleur per soort groen in de BGT-vlakkenlaag (plus_fysiek_voorkomen).
   const KLASSE_KLEUR = {
     'bosplantsoen': '#276419', 'heesters': '#4dac26', 'gras- en kruidachtigen': '#b8e186',
@@ -212,12 +220,16 @@
   const lagen = new Map();
   // Kaartlagen: alle BGT-vlakken (onder) en de meldingen (boven)
   let vlakkenData = null, vlakkenMeta = {}, vlakkenLaag = null;
-  const lagenState = { vlakken: true, meldingen: true, klassen: new Set() };
+  // OpenCV-kaartlaag: standaard uit
+  let ocvData = null, ocvLaag = null;
+  const lagenState = { vlakken: true, meldingen: true, klassen: new Set(), ocv: false };
 
   // ---------- Kaart ----------
   const map = L.map('kaart', { zoomSnap: 0.25, zoomDelta: 0.5, maxZoom: 21 }).setView([52.0316, 5.0455], 15);
   // BGT-vlakken liggen onder de meldingen (overlayPane heeft zIndex 400)
   map.createPane('vlakkenPane').style.zIndex = 380;
+  // OpenCV-laag tussen de BGT-vlakken en de meldingen
+  map.createPane('ocvPane').style.zIndex = 390;
   const tegels = (url, opties) => L.tileLayer(url, Object.assign({ maxNativeZoom: 19, maxZoom: 21 }, opties));
   const achtergronden = {
     'Luchtfoto 2026 (PDOK)': tegels(PDOK_LUCHT.replace('{laag}', '2026_orthoHR'), { attribution: LUCHT_ATTR }),
@@ -298,7 +310,55 @@
         el('dt', { text: 'fysiek_voorkomen' }), el('dd', { text: p.fysiek_voorkomen || '-' }),
         el('dt', { text: 'Bronhouder' }), el('dd', { text: p.bronhouder || '-' }),
         el('dt', { text: 'Registratiejaar' }), el('dd', { text: p.registratiejaar != null ? String(p.registratiejaar) : '-' }),
-        el('dt', { text: 'Oppervlakte' }), el('dd', { text: fmtM2(p.oppervlakte_m2) })));
+        el('dt', { text: 'Oppervlakte' }), el('dd', { text: fmtM2(p.oppervlakte_m2) })),
+      ocvData ? ocvInhoud(p.lokaal_id) : null);
+  }
+
+  // ---------- OpenCV-groen (beta) ----------
+  // Percentage; null blijft "geen OpenCV-waarde" (nooit 0, want dat zou "geen groen" betekenen).
+  const ocvPct = (v) => v == null ? 'geen OpenCV-waarde' : Math.round(v * 100) + '%';
+  const pct = (v) => v == null ? '-' : Math.round(v * 100) + '%';
+  const ocvVan = (lokaalId) => (ocvData && lokaalId && ocvData.vlakken[lokaalId]) || null;
+
+  // OpenCV-waarden van één BGT-vlak, met ExG en NDVI ter vergelijking
+  function ocvInhoud(lokaalId) {
+    const [oud, nieuw] = (ocvData && ocvData.metadata.jaren) || ['?', '?'];
+    const o = ocvVan(lokaalId);
+    const blok = el('div', { class: 'ocvblok' }, el('strong', { text: `Groen volgens OpenCV (beta), ${oud}–${nieuw}` }));
+    if (!o || (o.ocv_oud == null && o.ocv_nieuw == null)) {
+      blok.append(el('p', { class: 'klein', text: lokaalId ? 'Geen OpenCV-waarde voor dit vlak.' : 'Geen BGT-vlak, dus geen OpenCV-waarde.' }));
+    } else {
+      const v = o.ocv_verschil;
+      blok.append(el('dl', { class: 'kenmerken' },
+        el('dt', { text: `OpenCV-groen ${oud}` }), el('dd', { text: ocvPct(o.ocv_oud) }),
+        el('dt', { text: `OpenCV-groen ${nieuw}` }), el('dd', { text: ocvPct(o.ocv_nieuw) }),
+        el('dt', { text: 'Verandering' }), el('dd', { text: v == null ? 'geen OpenCV-waarde' : `${v >= 0 ? '+' : '−'}${Math.abs(Math.round(v * 100))} procentpunt (${OCV_LABEL[o.klasse].toLowerCase()})` }),
+        el('dt', { text: 'Ter vergelijking: ExG' }), el('dd', { text: `${pct(o.exg_oud)} → ${pct(o.exg_nieuw)}` }),
+        el('dt', { text: 'Ter vergelijking: NDVI' }), el('dd', { text: `${pct(o.ndvi_oud)} → ${pct(o.ndvi_nieuw)}` }),
+        o.schaduw_weggelaten != null ? [el('dt', { text: 'Als schaduw weggelaten' }), el('dd', { text: pct(o.schaduw_weggelaten) + ' van het vlak' })] : null));
+    }
+    blok.append(el('p', { class: 'klein', text: OCV_UITLEG }));
+    return blok;
+  }
+
+  // Kaartlaag "Groen volgens OpenCV": BGT-vlakken gekleurd op groenverandering
+  function tekenOcv() {
+    if (ocvLaag) { map.removeLayer(ocvLaag); ocvLaag = null; }
+    if (!ocvData || !vlakkenData || !lagenState.ocv) return;
+    ocvLaag = L.geoJSON(vlakkenData, {
+      pane: 'ocvPane',
+      style: (f) => {
+        const o = ocvVan(f.properties.lokaal_id), k = o ? o.klasse : 'geen_waarde';
+        return k === 'geen_waarde'
+          ? { color: '#777777', weight: 1, opacity: 0.9, fill: false, dashArray: '3 3' }
+          : { color: OCV_KLEUR[k], weight: 1.5, opacity: 1, fillColor: OCV_KLEUR[k], fillOpacity: 0.65 };
+      },
+      onEachFeature: (f, laag) => {
+        const o = ocvVan(f.properties.lokaal_id);
+        laag.bindTooltip(`OpenCV: ${o ? OCV_LABEL[o.klasse] : OCV_LABEL.geen_waarde}`, { sticky: true });
+        laag.bindPopup(() => popupInhoud(f.properties), { maxWidth: 340 });
+      },
+    }).addTo(map);
   }
 
   // Alle BGT-vlakken van het testgebied, gekleurd per soort groen
@@ -382,6 +442,25 @@
       const aanM = el('input', { type: 'checkbox', id: 'l-meldingen', checked: lagenState.meldingen });
       aanM.addEventListener('change', () => { lagenState.meldingen = aanM.checked; herteken(); });
       paneel.append(el('label', { class: 'rij zonder' }, aanM, el('span', { text: 'Meldingen' }), el('span', { class: 'aantal', text: String(alle.filter(telt).length) })));
+
+      // Kaartlaag "Groen volgens OpenCV" (standaard uit) met legenda
+      if (ocvData) {
+        const [oud, nieuw] = ocvData.metadata.jaren;
+        const aanO = el('input', { type: 'checkbox', id: 'l-ocv', checked: lagenState.ocv });
+        aanO.addEventListener('change', () => { lagenState.ocv = aanO.checked; tekenOcv(); });
+        paneel.append(el('label', { class: 'rij zonder', title: OCV_UITLEG },
+          aanO, el('span', { text: `Groen volgens OpenCV (beta), ${oud}–${nieuw}` }), el('span')));
+        const per = ocvData.metadata.aantal_per_klasse || {};
+        ['afname', 'gelijk', 'toename', 'geen_waarde'].forEach((k) => {
+          paneel.append(el('div', { class: 'rij sub zonder', style: 'cursor:default' },
+            el('span', { class: 'swatch', style: k === 'geen_waarde' ? 'border-color:#777;border-style:dashed;background:transparent' : `border-color:${OCV_KLEUR[k]};background:${OCV_KLEUR[k]}` }),
+            el('span', { text: OCV_LABEL[k] + (k === 'geen_waarde' ? '' : k === 'gelijk' ? ` (minder dan ${Math.round(ocvData.metadata.kaart_verandering * 100)} procentpunt verschil)` : ` (≥ ${Math.round(ocvData.metadata.kaart_verandering * 100)} procentpunt)`) }),
+            el('span', { class: 'aantal', text: per[k] != null ? String(per[k]) : '' })));
+        });
+        paneel.append(el('p', { class: 'klein', text: OCV_UITLEG }));
+      } else {
+        paneel.append(el('p', { class: 'klein', text: `Groen volgens OpenCV: geen data (${OCV_URL} ontbreekt; bouw met bouw_dashboard.py).` }));
+      }
     }
 
     paneel.append(el('h2', { text: 'Soort melding' }));
@@ -456,7 +535,7 @@
   // (nodig tijdens typen in het zoekveld, anders raakt de cursor kwijt).
   function herteken(opties) {
     const feats = gefilterd();
-    if (opties && opties.vlakken) tekenVlakken();
+    if (opties && opties.vlakken) { tekenVlakken(); tekenOcv(); }
     tekenKaart(feats);
     tekenLijst(feats);
     if (opties && opties.filtersBehouden) werkVoortgangBij(feats); else tekenFilters(feats);
@@ -471,6 +550,7 @@
     state.ookSignalen = false;
     lagenState.vlakken = true;
     lagenState.meldingen = true;
+    lagenState.ocv = false;
     lagenState.klassen = new Set(vlakkenMeta.klassen || []);
   }
 
@@ -548,6 +628,9 @@
         el('dt', { text: 'plus_fysiek_voorkomen' }), el('dd', { text: p.plus_fysiek_voorkomen || '-' }),
         el('dt', { text: 'Registratiejaar' }), el('dd', { text: p.registratiejaar != null ? String(p.registratiejaar) : '-' }),
         el('dt', { text: 'Oppervlakte' }), el('dd', { text: fmtM2(p.oppervlakte_m2) })));
+
+    // OpenCV-groen van het vlak van dit signaal (extra informatie, telt niet mee)
+    if (ocvData) paneel.append(ocvInhoud(p.lokaal_id));
 
     paneel.append(el('h2', { text: 'Jouw beoordeling' }));
     const knoppen = el('div', { class: 'statusknoppen', role: 'group', 'aria-label': 'Beoordeling' });
@@ -637,8 +720,9 @@
   });
 
   // ---------- Opstarten ----------
-  function start(json, vlakken) {
+  function start(json, vlakken, ocv) {
     data = json; meta = json.metadata || {};
+    ocvData = ocv && ocv.vlakken && ocv.metadata ? ocv : null;
     // BGT-vlakken zijn optioneel: zonder bgt_vlakken.geojson werkt het dashboard met alleen meldingen
     vlakkenData = vlakken && Array.isArray(vlakken.features) ? vlakken : null;
     vlakkenMeta = vlakkenData ? (vlakkenData.metadata || {}) : {};
@@ -670,7 +754,7 @@
   }
 
   const haal = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
-  Promise.all([haal(DATA_URL), haal(VLAKKEN_URL).catch(() => null)]).then(([m, v]) => start(m, v)).catch((err) => {
+  Promise.all([haal(DATA_URL), haal(VLAKKEN_URL).catch(() => null), haal(OCV_URL).catch(() => null)]).then(([m, v, o]) => start(m, v, o)).catch((err) => {
     $('bronregel').textContent = 'De meldingen konden niet worden geladen.';
     $('paneel-filters').replaceChildren(
       el('p', { text: `${DATA_URL} kon niet worden gelezen (${err.message}).` }),

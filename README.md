@@ -26,6 +26,7 @@ drempels.py                leest drempels.json en --drempel NAAM=WAARDE (gebruik
 maak_meldingen.py          controles -> meldingen.geojson en bgt_vlakken.geojson
 groensignaal.py            groensignaal uit de luchtfoto -> meldingen_groen*.geojson en CSV's in data/
 groen_opencv.py            OpenCV-groenmasker en schaduwfilter (uit DMG 1/2)
+maak_opencv_laag.py        OpenCV-waarden uit de CSV -> dashboard/opencv_vlakken.json (kaartlaag)
 voeg_samen.py              voegt meldingsbestanden samen en berekent de score per vlak
 typen_verschil_algemeen.json  algemene label/uitleg voor de verschilmeldingen
 requirements.txt           shapely, pyproj, numpy, rasterio, opencv-python
@@ -172,7 +173,9 @@ Zo geeft één los laag-signaal geen melding, maar één midden- of hoog-signaal
 
 ### OpenCV-groenherkenning (ronde 2)
 
-`groensignaal.py --opencv` berekent per BGT-vlak ook het aandeel groen volgens de OpenCV-methode van DMG 1/2 (`groen_opencv.py`, HSV-grenzen 30–95 / 25–255 / 20–255, opening 3×3). Dat staat alleen in de CSV's in `data/` (`ocv_aandeel`, bij `--vergelijk` per jaar plus het verschil en `ocv_schaduw_weggelaten`), niet in de meldingen. Het schaduwfilter van DMG 2 (V < 60 in een van beide jaren) staat aan/uit in `drempels.json` onder "opencv". `bouw_dashboard.py` draait OpenCV standaard mee; met en zonder OpenCV zijn de meldingsbestanden gelijk.
+`groensignaal.py --opencv` berekent per BGT-vlak ook het aandeel groen volgens de OpenCV-methode van DMG 1/2 (`groen_opencv.py`, HSV-grenzen 30–95 / 25–255 / 20–255, opening 3×3). Dat staat in de CSV's in `data/` (`ocv_aandeel`, bij `--vergelijk` per jaar plus het verschil `d_ocv_aandeel` en `ocv_schaduw_weggelaten`), niet in de meldingen. Het schaduwfilter van DMG 2 (V < 60 in een van beide jaren) staat aan/uit in `drempels.json` onder "opencv". `bouw_dashboard.py` draait OpenCV standaard mee; met en zonder OpenCV zijn de meldingsbestanden gelijk.
+
+**OpenCV-laag in het dashboard.** `maak_opencv_laag.py` (stap in `bouw_dashboard.py`) zet de OpenCV-kolommen van `data/groensignaal_2024_2026.csv` om naar `dashboard/opencv_vlakken.json`, want het dashboard leest geen CSV's. Het jaarpaar staat in `drempels.json` (`opencv.kaart_jaren`, standaard 2024–2026, gelijk aan de X-meldingen). In het dashboard staat onder **Kaartlagen** het vinkje **"Groen volgens OpenCV (beta)"** (standaard uit). Het kleurt elk BGT-vlak op de verandering van het aandeel OpenCV-groen: **afname** (bruin) of **toename** (blauwgroen) bij minstens 10 procentpunt (`opencv.kaart_verandering`), anders **gelijk** (grijs). Vlakken zonder OpenCV-waarde (19, die helemaal in de schaduw liggen) zijn alleen gestippeld omlijnd. Op de werkset: 133 afname, 345 gelijk, 327 toename. Het detailpaneel van een signaal en de pop-up van een BGT-vlak tonen het OpenCV-groen in beide jaren, de verandering, en ter vergelijking ExG en NDVI; zonder waarde staat er "geen OpenCV-waarde" (niet 0). **OpenCV is extra informatie (beta) en telt niet mee voor de meldingen.** Ontbreekt `opencv_vlakken.json` (bijvoorbeeld na `--zonder-opencv`), dan werkt het dashboard gewoon, zonder deze laag.
 
 ## De BGT-vlakken op de kaart
 
