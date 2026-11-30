@@ -308,7 +308,8 @@ STATS_CSV = 'groensignaal_per_vlak.csv'
 # waarde geeft een duidelijke foutmelding, in plaats van stilletjes een
 # verkeerde instelling te gebruiken.
 def lees_drempels(d):
-    standaard = {'schaduwfilter': False, 'schaduw_v': 60}
+    # kaart_*: instellingen voor de kaartlaag in het dashboard (maak_opencv_laag.py)
+    standaard = {'schaduwfilter': False, 'schaduw_v': 60, 'kaart_verandering': 0.1, 'kaart_jaren': [2024, 2026]}
     pad = 'drempels.json'
     if 'opencv' not in d:
         print(f'  geen deel "opencv" in {pad}: schaduwfilter uit.')

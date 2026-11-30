@@ -8,6 +8,7 @@
 #    maak_meldingen.py      -> dashboard/meldingen.geojson en bgt_vlakken.geojson
 #    groensignaal.py        -> dashboard/meldingen_groen.geojson (2026)
 #    groensignaal.py --vergelijk voor 2022-2023, 2023-2024, 2024-2026 en 2025-2026
+#    maak_opencv_laag.py    -> dashboard/opencv_vlakken.json (OpenCV-kaartlaag, alleen met OpenCV)
 #    voeg_samen.py          -> dashboard/meldingen_alle.geojson
 #    voeg_samen.py          -> dashboard/meldingen_alle_v3.geojson (dit laadt het dashboard)
 #    Standaard met de OpenCV-groenherkenning (extra kolommen in de CSV's in data/).
@@ -42,7 +43,8 @@ WERKSET = 'data/BGT_testgebied_actueel.geojson'
 JAARPAREN = [(2022, 2023), (2023, 2024), (2024, 2026), (2025, 2026)]
 # Wat er opzij wordt gezet: alle uitvoer van de keten. De luchtfoto's en de
 # werkset blijven staan, want die zijn invoer.
-UITVOER = ['dashboard/meldingen*.geojson', 'dashboard/bgt_vlakken.geojson', 'data/groensignaal_*.csv']
+UITVOER = ['dashboard/meldingen*.geojson', 'dashboard/bgt_vlakken.geojson', 'dashboard/opencv_vlakken.json',
+           'data/groensignaal_*.csv']
 
 
 # Zet alle bestaande uitvoer in oud/<tijdstempel>/, met dezelfde mappen
@@ -92,6 +94,10 @@ def main():
     draai('groensignaal.py', WERKSET, '--uitvoer', 'dashboard/meldingen_groen.geojson', *opencv, *drempel_opties)
     for oud, nieuw in JAARPAREN:
         draai('groensignaal.py', WERKSET, '--vergelijk', oud, nieuw, *opencv, *drempel_opties)
+    # OpenCV-waarden per vlak klaarzetten voor de kaartlaag in het dashboard
+    # (alleen met OpenCV; zonder toont het dashboard "geen OpenCV-data").
+    if not args.zonder_opencv:
+        draai('maak_opencv_laag.py', *drempel_opties)
     draai('voeg_samen.py', 'dashboard/meldingen.geojson', 'dashboard/meldingen_groen.geojson',
           '--uitvoer', 'dashboard/meldingen_alle.geojson', *info, *drempel_opties)
     draai('voeg_samen.py', 'dashboard/meldingen_alle.geojson', 'dashboard/meldingen_groen_verschil_2024_2026.geojson',

@@ -87,8 +87,11 @@
       "onderbouwing": "Signalen met ernst info (randobject, open ruimte, groensignaal tegenstrijdig, groen toegenomen) tellen standaard niet als melding, maar blijven als signaal te beoordelen. Aanzetten met --info-telt-mee."
     }
   },
+  "_toelichting_opencv_kaart": "kaart_verandering: alleen voor de kleur van de kaartlaag 'Groen volgens OpenCV' in het dashboard. Een vlak heet 'afname' of 'toename' als het aandeel OpenCV-groen tussen de twee jaren minstens zoveel (als fractie, 0,10 = 10 procentpunt) daalt of stijgt, anders 'gelijk'. Weergavekeuze, geen meldingsdrempel; waarom precies 0,10: navragen. kaart_jaren: het jaarpaar dat het dashboard toont (gelijk aan de X-meldingen 2024-2026).",
   "opencv": {
     "schaduwfilter": true,
-    "schaduw_v": 60
+    "schaduw_v": 60,
+    "kaart_verandering": 0.1,
+    "kaart_jaren": [2024, 2026]
   }
 }
