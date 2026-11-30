@@ -1,3 +1,37 @@
+# =============================================================================
+# WAT DOET DIT SCRIPT?
+# Dit script kijkt op luchtfoto's of de groenvlakken uit de BGT er ook echt
+# groen uitzien. De BGT is de officiële digitale kaart van Nederland; hier gaat
+# het om vlakken met gras, struiken en bos.
+# Zegt de BGT "hier is groen", maar is er op de foto bijna geen groen te zien?
+# Dan maakt het script een melding: misschien is het vlak verhard (bestraat).
+# Het script kan ook twee jaren vergelijken: is een vlak groener of minder
+# groen geworden dan je zou verwachten?
+# Een melding is een aanwijzing om met de hand na te kijken, geen bewezen fout.
+#
+# HOE MEET HET "GROEN"? Met twee getallen per pixel (een pixel is één puntje
+# van de foto; hier 25 x 25 cm op de grond):
+# - ExG: uit een gewone kleurenfoto (RGB = rood, groen, blauw). Hoe groener
+#   de kleur ten opzichte van rood en blauw, hoe hoger.
+# - NDVI: uit een infraroodfoto. Planten weerkaatsen veel infrarood licht (dat
+#   ons oog niet ziet) en weinig rood. Hoe meer infrarood ten opzichte van rood,
+#   hoe hoger. Dit werkt ook als het blad niet heel groen van kleur is.
+#
+# WAT GAAT ERIN?
+# - Een GeoJSON-bestand met de BGT-vlakken (data/BGT_testgebied_actueel.geojson).
+#   GeoJSON is een tekstbestand met vormen op de kaart plus eigenschappen.
+# - Luchtfoto's van PDOK (een website van de overheid met kaartdata). Het
+#   script downloadt die zelf, of gebruikt ze opnieuw als ze al in data/ staan.
+#
+# WAT KOMT ERUIT?
+# - Gewone stand: data/groensignaal_per_vlak.csv (een tabel met per vlak de
+#   groenwaarden, te openen in Excel) en dashboard/meldingen_groen.geojson
+#   (de meldingen voor het dashboard).
+# - Met --vergelijk JAAR1 JAAR2: data/groensignaal_JAAR1_JAAR2.csv en
+#   dashboard/meldingen_groen_verschil_JAAR1_JAAR2.geojson.
+# - De gedownloade foto's als .tif-bestanden in data/, met een .json-bestand
+#   ernaast dat beschrijft waar de foto vandaan komt.
+# =============================================================================
 """Groensignaal per BGT-vlak uit de PDOK-luchtfoto 2026 (RGB en infrarood).
 
 Stap 1  Download de luchtfoto's van het testgebied als GeoTIFF (EPSG:28992) via de
@@ -20,12 +54,26 @@ Met --vergelijk JAAR1 JAAR2: zelfde werkwijze voor twee jaren, per vlak het vers
 naam meldingen_groen_verschil.geojson). Met één jaar wordt met 2026 vergeleken.
 Zie de constanten VERANDERING_DREMPEL, PREFIX_VERSCHIL en CONDITIE.
 
+Met --opencv: per vlak ook het aandeel groen volgens de OpenCV-methode van DMG
+(groen_opencv.py, HSV-grenzen) als extra kolom in de CSV. Alleen ter vergelijking:
+de meldingen blijven gebaseerd op ExG en NDVI en veranderen niet.
+Bij --vergelijk met --opencv kan het schaduwfilter van DMG 2 aan of uit in drempels.json
+("opencv": {"schaduwfilter": true/false, "schaduw_v": 60}). Het geldt alleen voor de
+OpenCV-kolommen.
+
 Gebruik:
     python groensignaal.py data/BGT_testgebied_actueel.geojson \
         --uitvoer dashboard/meldingen_groen.geojson
     python groensignaal.py data/BGT_testgebied_actueel.geojson --vergelijk 2025 2026
     python groensignaal.py data/BGT_testgebied_actueel.geojson --vergelijk 2022 2023
 """
+# Gereedschap dat we gebruiken. De belangrijkste:
+# - numpy: rekenen met een array. Een array is een tabel met getallen; een
+#   foto is zo'n tabel, met per pixel een getal voor elke kleur.
+# - rasterio: foto's met een plek op de kaart lezen en schrijven. Zo'n foto
+#   heet een raster: een raster van pixels waarvan we weten waar ze liggen.
+# - shapely: rekenen met vormen (vlakken).
+# - pyproj: omrekenen tussen coördinatenstelsels (graden of meters).
 import argparse
 import collections
 import csv
@@ -49,9 +97,14 @@ from rasterio.transform import from_origin
 from rasterio.windows import Window, from_bounds
 from shapely.geometry import box, mapping, shape
 
+# Een paar onderdelen lenen we uit maak_meldingen.py, zodat beide scripts
+# hetzelfde gebied en dezelfde indeling in soorten groen gebruiken.
 from maak_meldingen import BBOX_3857, afronden, klasse_van, leeg
+import drempels as dr
 
 # De losse JPEG-blokken van de WMS hebben geen georeferentie; die zetten we zelf.
+# (Georeferentie = de informatie waar op aarde de foto ligt. De waarschuwing
+# daarover zetten we uit, omdat we dat zelf regelen.)
 warnings.filterwarnings('ignore', category=rasterio.errors.NotGeoreferencedWarning)
 
 # ---------------------------------------------------------------------------
@@ -61,6 +114,10 @@ warnings.filterwarnings('ignore', category=rasterio.errors.NotGeoreferencedWarni
 # WMS 1.3.0, enige GetMap-formaat image/jpeg, MaxWidth/MaxHeight 2500.
 # De WCS-endpoints (.../wcs/v1_0) geven "not found": er is geen WCS.
 # De lagen zijn niet "queryable": GetFeatureInfo geeft geen opnamedatum per plek.
+#
+# Uitleg: een WMS is een webadres waar je een stukje kaart als plaatje kunt
+# opvragen. Je geeft aan welk gebied en hoe groot, en je krijgt een JPEG terug.
+# "rgb" = gewone kleurenfoto, "cir" = infraroodfoto.
 # ---------------------------------------------------------------------------
 SERVICE = {
     'rgb': 'https://service.pdok.nl/hwh/luchtfotorgb/wms/v1_0',
@@ -69,6 +126,8 @@ SERVICE = {
 # Laagnaam per jaar, telkens een definitief product, niet "Actueel". RGB: orthoHR (5-8 cm).
 # Infrarood: orthoHRIR waar die bestaat (2025, 2026); voor 2022-2024 heeft de WMS alleen
 # ortho25IR (25 cm). Alle rasters worden op 0,25 m opgevraagd.
+# (Niet "Actueel", omdat die laag steeds verandert; een vast jaar geeft
+# elke keer dezelfde foto en dus dezelfde uitkomst.)
 LAGEN = {
     2026: {'rgb': '2026_orthoHR', 'cir': '2026_orthoHRIR'},
     2025: {'rgb': '2025_orthoHR', 'cir': '2025_orthoHRIR'},
@@ -79,6 +138,8 @@ LAGEN = {
 # Opnameperiode per laag uit de metadata (Nationaal Georegister, gml:beginPosition/
 # endPosition), met de uuid van de MetadataURL uit GetCapabilities.
 # Let op: voor 2022-2024 is infrarood een aparte zomervlucht (15 mei - 15 aug), RGB niet.
+# (Dit is alleen om vast te leggen wanneer de foto's zijn gemaakt, want het
+# seizoen heeft veel invloed op hoe groen iets eruitziet.)
 OPNAME = {
     2026: {'rgb': (('2026-01-01', '2026-06-01'), '4d8e14a9-302c-48e7-a0ee-1b23ed2a2122'),
            'cir': (('2026-01-01', '2026-06-01'), '3e94cc75-c4e8-404d-9dd1-6bf710093af1')},
@@ -94,20 +155,29 @@ OPNAME = {
 JAAR = 2026                 # het jaar voor de gewone groensignaal-meldingen
 
 
+# Geeft voor een soort foto (rgb of cir) en een jaar: het webadres, de laagnaam
+# en de bestandsnaam waaronder we de foto opslaan. Zo staat dat op één plek.
 def bron(soort, jaar=JAAR):
     laag = LAGEN[jaar][soort]
     return {'url': SERVICE[soort], 'laag': laag, 'bestand': f'luchtfoto_{laag}_{soort}.tif'}
 CRS = 'EPSG:28992'          # RD New: in meters, dus pixelgrootte = grondresolutie
+# 0,25 m omdat de infraroodfoto's van 2022-2024 niet scherper bestaan. Met
+# dezelfde pixelgrootte voor alle jaren zijn de foto's direct te vergelijken.
 RESOLUTIE_M = 0.25          # pixelgrootte van het opgevraagde raster (bron is 5-8 cm)
+# PDOK geeft maximaal 2500 pixels per keer; 2000 laat wat ruimte over.
 MAX_PX = 2000               # per WMS-verzoek (service-maximum is 2500)
 
 # CIR-banden. De metadata noemt de volgorde niet; dit is de gangbare CIR-samenstelling
 # (NIR als rood, rood als groen, groen als blauw). Het script controleert dit: binnen de
 # BGT-vlakken moet band 1 gemiddeld hoger zijn dan band 2 (vegetatie reflecteert NIR).
+# (Een band is één laag van de foto. Een kleurenfoto heeft er drie. NIR =
+# nabij-infrarood. Python telt vanaf 0, dus 0 = eerste band, 1 = tweede.)
 CIR_NIR, CIR_ROOD = 0, 1
 
 # ---------------------------------------------------------------------------
-# Verkennende drempels (geen normen). Zie README, "Groensignaal", voor de keuze.
+# Verkennende drempels (geen normen). De waarden en de onderbouwing staan in
+# drempels.json (deel "signaal"); hieronder worden ze ingelezen. Het deel
+# "melding" bevat de strengere waarden die bepalen of een signaal als melding telt.
 # ---------------------------------------------------------------------------
 # ExG = 2g - r - b op chromatische coordinaten (r = R/(R+G+B), enz.). Daardoor telt
 # alleen de kleurverhouding en niet de helderheid; schaduw en zon wegen minder zwaar.
@@ -118,16 +188,20 @@ CIR_NIR, CIR_ROOD = 0, 1
 # testgebied, afgerond. Op deze werkset: ExG 0,071 -> 0,07 en NDVI 0,261 -> 0,25.
 # Ter controle de medianen: ExG 0,14 binnen de BGT-vlakken en 0,01 erbuiten; NDVI
 # 0,44 binnen en 0,15 erbuiten. De drempels liggen dus tussen groen en niet-groen.
-EXG_DREMPEL = 0.07          # pixel telt als "groen" in RGB boven deze ExG
-NDVI_DREMPEL = 0.25         # pixel telt als "groen" in infrarood boven deze NDVI
-# Vlakdrempels: gekozen na een gevoeligheidstest (laag 0,1/0,2/0,3 gaf 26/38/51 keer
-# mogelijk_verhard). 0,2 ligt in het midden. Typische groenvlakken zitten rond 0,65-0,9.
-LAAG_AANDEEL = 0.20         # minder dan dit aandeel groene pixels = laag groensignaal
-HOOG_AANDEEL = 0.50         # meer dan dit aandeel = duidelijk groen
-MIN_PIXELS = 16             # minder pixels (1 m2 bij 0,25 m) = te weinig om iets te zeggen
-# Randobjecten lopen buiten het testgebied door; de foto dekt dan maar een deel van het
-# vlak. Onder deze dekking (pixeloppervlak / vlakoppervlak) geen melding.
-MIN_DEKKING = 0.80
+#
+# In gewone woorden: Otsu is een rekenmethode die de grens zoekt die alle
+# pixels zo goed mogelijk in twee groepen verdeelt ("groen" en "niet groen").
+# Een mediaan is het middelste getal als je alles op volgorde zet; een paar
+# uitschieters hebben er weinig invloed op.
+#
+# Betekenis van de drempels (waarden in drempels.json):
+# - EXG_DREMPEL, NDVI_DREMPEL: pixel telt als "groen" boven deze waarde.
+# - LAAG_AANDEEL: minder dan dit aandeel groene pixels = laag groensignaal.
+#   (Een aandeel van 0,20 betekent: 20% van de pixels in het vlak is groen.)
+# - HOOG_AANDEEL: meer dan dit aandeel = duidelijk groen.
+# - MIN_PIXELS: minder pixels = te weinig om iets te zeggen (16 = 1 m2).
+# - MIN_DEKKING: randobjecten lopen buiten het testgebied door; onder deze
+#   dekking (pixeloppervlak / vlakoppervlak) geen oordeel.
 
 # ---------------------------------------------------------------------------
 # Vergelijking tussen jaren (--vergelijk 2025). Verkennende drempels.
@@ -146,10 +220,34 @@ MIN_DEKKING = 0.80
 #
 # Dezelfde drempel geldt voor elk jaarpaar, zodat de aantallen vergelijkbaar zijn. De
 # spreiding en gevoeligheid per paar staan in de README.
-VERANDERING_DREMPEL = 0.40
-MIN_KLASSE = 10             # soorten met minder vlakken krijgen de mediane stijging van alles
+#
+# In gewone woorden: de spreiding zegt hoe ver vlakken "normaal" van de
+# verwachting afwijken. Een melding komt alleen als een vlak duidelijk verder
+# afwijkt dan normaal. MIN_KLASSE: soorten met minder vlakken krijgen de
+# mediane stijging van alle vlakken.
+
+# Namen van de drempels die dit script uit drempels.json gebruikt.
+SIGNAAL_NAMEN = ('EXG_DREMPEL', 'NDVI_DREMPEL', 'LAAG_AANDEEL', 'HOOG_AANDEEL', 'MIN_PIXELS',
+                 'MIN_DEKKING', 'VERANDERING_DREMPEL', 'MIN_KLASSE')
+
+
+# Zet de drempels uit drempels.json klaar als gewone namen (EXG_DREMPEL enz.),
+# zodat de rest van het script ze kan gebruiken zoals vroeger de vaste getallen.
+# MELDING bevat de strengere waarden van de meldingszeef.
+def stel_drempels_in(d):
+    global D, MELDING
+    D = d
+    for naam in SIGNAAL_NAMEN:
+        globals()[naam] = dr.waarde(d, 'signaal', naam)
+    MELDING = dr.waarden(d, 'melding')
+
+
+# Bij het inladen van het script: de standaardwaarden uit drempels.json.
+# main() leest ze opnieuw in als er --drempels of --drempel is meegegeven.
+stel_drempels_in(dr.laad(stil=True))
 
 # ID-prefix per jaarpaar, zodat meldingen van verschillende paren niet botsen.
+# (Een prefix is de beginletter van het meldingnummer, zoals V-0001.)
 PREFIX_VERSCHIL = {(2025, 2026): 'V', (2022, 2023): 'W', (2024, 2026): 'X', (2023, 2024): 'Y'}
 # Conditie per jaar en soort (zie README, "Welke luchtfotojaren zijn bladloos of in blad?").
 # RGB: vastgesteld op alle bosplantsoen- en heestervlakken (mediane ExG, aandeel groene
@@ -166,6 +264,7 @@ CONDITIE = {
 # het dashboard staan (meldingen_alle_v2.geojson), zodat opnieuw draaien hetzelfde geeft.
 OORSPRONKELIJK_PAAR = (2025, 2026)
 
+# De twee soorten meldingen van de gewone stand: (naam op scherm, ernst, uitleg).
 TYPEN = {
     'mogelijk_verhard': (
         'Mogelijk verhard of kaal', 'midden',
@@ -180,9 +279,12 @@ TYPEN = {
         'kleur kunnen het veroorzaken. Met de hand bekijken.'),
 }
 
+# De twee soorten meldingen bij het vergelijken van jaren.
+# Ernst van groen_afgenomen is sinds ronde 1 (26-11-2026) "midden" (was "laag"),
+# zodat een afname op zichzelf de minimale score van 2 haalt.
 TYPEN_VERSCHIL = {
     'groen_afgenomen': (
-        'Groen afgenomen (experimenteel, seizoensgevoelig)', 'laag',
+        'Groen afgenomen (experimenteel, seizoensgevoelig)', 'midden',
         'Het vlak is in 2026 duidelijk minder groen dan verwacht op basis van 2025 en de '
         'gemiddelde verandering van dezelfde soort groen, in RGB (ExG) en infrarood (NDVI). '
         'Let op: de jaren zijn verschillend in blad opgenomen. In 2025 zijn bomen en heesters '
@@ -200,25 +302,60 @@ TYPEN_VERSCHIL = {
 
 STATS_CSV = 'groensignaal_per_vlak.csv'
 
+# Leest de OpenCV-instellingen uit het deel "opencv" van drempels.json (al
+# ingelezen in d, inclusief --drempel-aanpassingen) en controleert ze.
+# Ontbreekt dat deel, dan staat het schaduwfilter uit. Een fout ingevulde
+# waarde geeft een duidelijke foutmelding, in plaats van stilletjes een
+# verkeerde instelling te gebruiken.
+def lees_drempels(d):
+    standaard = {'schaduwfilter': False, 'schaduw_v': 60}
+    pad = 'drempels.json'
+    if 'opencv' not in d:
+        print(f'  geen deel "opencv" in {pad}: schaduwfilter uit.')
+        return standaard
+    ocv = d['opencv']
+    uit = {**standaard, **{k: v for k, v in ocv.items() if not k.startswith('_')}}
+    if set(uit) != set(standaard):
+        raise SystemExit(f'FOUT: {pad}: onbekende instelling(en) {sorted(set(uit) - set(standaard))} onder "opencv"')
+    if not isinstance(uit['schaduwfilter'], bool):
+        raise SystemExit(f'FOUT: {pad}: "schaduwfilter" moet true of false zijn')
+    # V loopt van 0 (zwart) tot 255 (heel licht). bool telt in Python ook als
+    # getal, daarom sluiten we dat apart uit.
+    if isinstance(uit['schaduw_v'], bool) or not isinstance(uit['schaduw_v'], int) or not 0 <= uit['schaduw_v'] <= 255:
+        raise SystemExit(f'FOUT: {pad}: "schaduw_v" moet een heel getal van 0 t/m 255 zijn')
+    return uit
+
 
 # ---------------------------------------------------------------------------
 # Stap 1: download
 # ---------------------------------------------------------------------------
+# Rekent de rechthoek van het testgebied om van het webkaartstelsel (EPSG:3857)
+# naar het Nederlandse stelsel in meters (RD). Nodig omdat we de foto in RD
+# opvragen. De randen worden netjes afgerond op hele pixels van 25 cm, zodat
+# elk jaar precies hetzelfde pixelraster krijgt en we pixel voor pixel kunnen
+# vergelijken.
 def rd_grid():
     """Bbox van het testgebied (EPSG:3857) als RD-bbox, naar buiten afgerond op het pixelraster."""
     tr = Transformer.from_crs(3857, 28992, always_xy=True)
     x0, y0, x1, y1 = BBOX_3857
     # randen verdichten, zodat de RD-omhullende het hele gebied bevat
+    # (Een rechte rand in het ene stelsel is in het andere een tikje gebogen.
+    # Door 101 punten per rand om te rekenen in plaats van alleen de 4 hoeken,
+    # valt er zeker niets buiten de boot.)
     t = np.linspace(0, 1, 101)
     xs = np.concatenate([x0 + (x1 - x0) * t, np.full_like(t, x1), x1 - (x1 - x0) * t, np.full_like(t, x0)])
     ys = np.concatenate([np.full_like(t, y0), y0 + (y1 - y0) * t, np.full_like(t, y1), y1 - (y1 - y0) * t])
     ex, ey = tr.transform(xs, ys)
     r = RESOLUTIE_M
+    # Naar buiten afronden (floor = omlaag, ceil = omhoog), zodat het hele
+    # gebied erin past.
     minx, miny = math.floor(min(ex) / r) * r, math.floor(min(ey) / r) * r
     maxx, maxy = math.ceil(max(ex) / r) * r, math.ceil(max(ey) / r) * r
     return minx, miny, maxx, maxy, round((maxx - minx) / r), round((maxy - miny) / r)
 
 
+# Bouwt het webadres om bij PDOK één stuk luchtfoto op te vragen: welk gebied,
+# welke laag (jaar en soort foto), hoeveel pixels breed en hoog.
 def getmap_url(b, bbox, breedte, hoogte):
     params = {
         'SERVICE': 'WMS', 'VERSION': '1.3.0', 'REQUEST': 'GetMap',
@@ -230,23 +367,36 @@ def getmap_url(b, bbox, breedte, hoogte):
     return b['url'] + '?' + urllib.parse.urlencode(params, safe=':,')
 
 
+# Downloadt één plaatje van internet. Lukt het niet, dan probeert het nog een
+# paar keer, met steeds iets langer wachten ertussen. Internet of de server
+# kan namelijk even haperen; zonder opnieuw proberen zou het hele script stoppen.
 def haal(url, pogingen=3):
     laatste = None
     for poging in range(pogingen):
         try:
             req = urllib.request.Request(url, headers={'User-Agent': 'bgt-groensignaal/1.0'})
+            # Maximaal 120 seconden wachten op antwoord. Waarom deze waarde: navragen.
             with urllib.request.urlopen(req, timeout=120) as r:
                 inhoud, ctype = r.read(), r.headers.get('Content-Type', '')
             if not ctype.startswith('image/'):
                 # WMS geeft fouten als XML (ServiceException) met status 200
+                # (Dus: de server zegt "gelukt", maar stuurt een foutbericht in
+                # plaats van een plaatje. Dat vangen we hier zelf af.)
                 raise RuntimeError(f'geen afbeelding maar {ctype}: {inhoud[:300]!r}')
             return inhoud
         except Exception as e:  # noqa: BLE001 - alles opnieuw proberen, daarna echt falen
             laatste = e
+            # Wachten: 2 seconden, dan 4, dan 6.
             time.sleep(2 * (poging + 1))
     raise RuntimeError(f'download mislukt na {pogingen} pogingen: {url}\n  {laatste}')
 
 
+# Haalt de complete luchtfoto van het testgebied op en slaat die op als
+# GeoTIFF (een fotobestand waarin ook staat waar op aarde het ligt).
+# Het gebied is te groot voor één verzoek, dus het knipt het op in tegels,
+# haalt die één voor één op en plakt ze weer aan elkaar.
+# Staat de foto al op de computer, dan wordt die opnieuw gebruikt. Dat scheelt
+# tijd en zorgt dat je bij opnieuw draaien precies dezelfde foto gebruikt.
 def download(soort, map_data, jaar=JAAR):
     """Haal een luchtfoto op als GeoTIFF. Geeft (pad, info). Bestaat het bestand al, dan hergebruiken."""
     b = bron(soort, jaar)
@@ -258,30 +408,44 @@ def download(soort, map_data, jaar=JAAR):
         return pad, info
     minx, miny, maxx, maxy, w, h = rd_grid()
     r = RESOLUTIE_M
+    # Een lege foto (alle pixels 0 = zwart) met 3 banden, die we tegel voor
+    # tegel gaan vullen.
     data = np.zeros((3, h, w), dtype=np.uint8)
     urls = []
+    # Hoeveel tegels er nodig zijn in de breedte (nx) en de hoogte (ny).
     nx, ny = math.ceil(w / MAX_PX), math.ceil(h / MAX_PX)
     print(f'  {soort} {jaar}: {w} x {h} px in {nx * ny} verzoeken ({b["laag"]}) ...')
     for iy in range(ny):
         for ix in range(nx):
+            # Linkerbovenhoek van deze tegel (in pixels) en de grootte ervan.
+            # De laatste tegel in een rij of kolom kan kleiner zijn.
             c0, r0 = ix * MAX_PX, iy * MAX_PX
             cw, rh = min(MAX_PX, w - c0), min(MAX_PX, h - r0)
             # rij 0 is de noordrand
+            # (In een foto begint rij 0 bovenaan, op de kaart is boven het noorden.
+            # Daarom tellen we de y-waarde vanaf de bovenrand naar beneden.)
             tb = (minx + c0 * r, maxy - (r0 + rh) * r, minx + (c0 + cw) * r, maxy - r0 * r)
             url = getmap_url(b, tb, cw, rh)
             urls.append(url)
             with MemoryFile(haal(url)) as mf, mf.open() as ds:
                 blok = ds.read()
+            # Controle: heeft PDOK een plaatje van de gevraagde grootte gestuurd?
             if blok.shape != (3, rh, cw):
                 raise RuntimeError(f'onverwachte vorm {blok.shape} voor {url}')
+            # De tegel op de juiste plek in de grote foto zetten.
             data[:, r0:r0 + rh, c0:c0 + cw] = blok
+    # Is alles nog zwart, dan is er niets binnengekomen; dat is een fout.
     if data.max() == 0:
         raise RuntimeError(f'{soort} {jaar}: alle pixels zijn 0, de download is leeg')
     pad.parent.mkdir(parents=True, exist_ok=True)
+    # Opslaan als GeoTIFF, met de plek op aarde erbij en ingepakt (deflate)
+    # zodat het bestand kleiner wordt.
     with rasterio.open(pad, 'w', driver='GTiff', width=w, height=h, count=3, dtype='uint8',
                        crs=CRS, transform=from_origin(minx, maxy, r, r),
                        compress='deflate', tiled=True, photometric='RGB') as ds:
         ds.write(data)
+    # Naast de foto een klein bestand met de herkomst: welke laag, welk gebied,
+    # wanneer gedownload en met welke webadressen. Zo kan iemand het controleren.
     info = {
         'service': b['url'], 'laag': b['laag'], 'crs': CRS,
         'bbox_rd': [minx, miny, maxx, maxy], 'resolutie_m': r, 'pixels': [w, h],
@@ -299,21 +463,33 @@ def download(soort, map_data, jaar=JAAR):
 # ---------------------------------------------------------------------------
 # Stap 2: indexen per vlak
 # ---------------------------------------------------------------------------
+# Berekent per pixel de ExG ("hoe groen is de kleur") uit een kleurenfoto.
+# Eerst wordt elke kleur gedeeld door de som van rood + groen + blauw. Zo telt
+# alleen de verhouding tussen de kleuren en niet hoe licht of donker de pixel
+# is. Daardoor heeft schaduw minder invloed.
 def exg(blok):
     rgb = blok.astype(np.float32)
     som = rgb.sum(axis=0)
+    # Een helemaal zwarte pixel (som 0) kunnen we niet delen; die maken we
+    # "leeg" (nan = geen getal), zodat hij niet meetelt.
     som[som == 0] = np.nan
     r, g, b = rgb / som
     return 2 * g - r - b
 
 
+# Berekent per pixel de NDVI uit een infraroodfoto: (infrarood - rood) gedeeld
+# door (infrarood + rood). Planten geven een hoge waarde, stenen en asfalt een lage.
 def ndvi(blok):
     nir, rood = blok[CIR_NIR].astype(np.float32), blok[CIR_ROOD].astype(np.float32)
     noemer = nir + rood
+    # Delen door 0 voorkomen: zulke pixels tellen niet mee.
     noemer[noemer == 0] = np.nan
     return (nir - rood) / noemer
 
 
+# Vat alle pixelwaarden van één vlak samen in drie getallen: gemiddelde,
+# mediaan en het aandeel pixels boven de drempel (het deel dat "groen" is).
+# Dat aandeel gebruiken we later voor de meldingen.
 def samenvatting(waarden, drempel):
     w = waarden[np.isfinite(waarden)]
     if w.size == 0:
@@ -321,40 +497,100 @@ def samenvatting(waarden, drempel):
     return float(w.mean()), float(np.median(w)), float((w > drempel).mean())
 
 
+# Pakt uit de foto alleen de pixels die binnen één BGT-vlak liggen.
+# Eerst lezen we alleen het rechthoekje rond het vlak (sneller dan de hele foto).
+# Daarna maken we een masker: een laag van ja/nee per pixel die zegt of de
+# pixel binnen het vlak valt. Een pixel telt mee als zijn middelpunt erin ligt.
 def pixels_in(ds, geom):
     """Pixels (3, n) waarvan het middelpunt binnen het vlak valt."""
     win = from_bounds(*geom.bounds, transform=ds.transform)
     win = win.round_offsets(op='floor').round_lengths(op='ceil')
+    # Niet buiten de foto lezen (bij vlakken op de rand van het gebied).
     win = win.intersection(Window(0, 0, ds.width, ds.height))
     blok = ds.read(window=win)
+    # geometry_mask geeft "True" voor pixels BUITEN het vlak; met ~ draaien
+    # we dat om, zodat "binnen" True is.
     binnen = ~geometry_mask([mapping(geom)], out_shape=blok.shape[1:],
                             transform=ds.window_transform(win), all_touched=False)
     return blok[:, binnen]
 
 
-def bereken(features, rgb_pad, cir_pad):
+# Hetzelfde als pixels_in, maar dan voor een groenmasker in plaats van de foto.
+# Het masker is al vooraf over de hele foto gemaakt (zie bereken). Hier knippen
+# we er precies hetzelfde rechthoekje uit als pixels_in uit de foto knipt, en
+# houden we alleen de pixels binnen het vlak over. Zo tellen ExG, NDVI en
+# OpenCV per vlak precies dezelfde pixels.
+def masker_in(masker, ds, geom):
+    """Waarden (n,) van een masker over de hele foto, voor de pixels binnen het vlak."""
+    win = from_bounds(*geom.bounds, transform=ds.transform)
+    win = win.round_offsets(op='floor').round_lengths(op='ceil')
+    win = win.intersection(Window(0, 0, ds.width, ds.height))
+    rijen, kolommen = win.toslices()
+    stuk = masker[rijen, kolommen]
+    binnen = ~geometry_mask([mapping(geom)], out_shape=stuk.shape,
+                            transform=ds.window_transform(win), all_touched=False)
+    return stuk[binnen]
+
+
+# Rekent voor elk BGT-vlak de groenwaarden uit (ExG en, als er een
+# infraroodfoto is, NDVI). Geeft een tabel terug met één rij per vlak.
+# Met ocv=True komt er ook het aandeel OpenCV-groen bij (methode van DMG).
+# Met licht (een lichtmasker over de hele foto, zie maak_lichtmasker) telt
+# OpenCV alleen de pixels die niet in de schaduw liggen.
+# Aan het eind controleert het of de infraroodbanden in de goede volgorde staan.
+def bereken(features, rgb_pad, cir_pad, ocv=False, licht=None):
+    # De vlakken staan in graden; de foto in meters (RD). Om ze op elkaar te
+    # leggen moeten ze in hetzelfde stelsel staan.
     naar_rd = Transformer.from_crs(4326, 28992, always_xy=True)
     rgb = rasterio.open(rgb_pad)
     cir = rasterio.open(cir_pad) if cir_pad else None
+    # OpenCV-groenmasker één keer over de héle kleurenfoto maken. Per vlak
+    # zou niet goed gaan: het ruisfilter kijkt naar buurpixels, ook net
+    # buiten het vlak. OpenCV wordt alleen ingeladen als het nodig is, zodat
+    # het script zonder --opencv ook werkt als OpenCV niet is geïnstalleerd.
+    ocv_masker = None
+    if ocv:
+        from groen_opencv import maak_groenmasker
+        ocv_masker = maak_groenmasker(rgb.read())
     rijen = []
     controle = []
+    # Voor elk BGT-vlak: zet het om naar meters, pak de pixels erbinnen en
+    # bereken hoe groen het is.
     for f in features:
         p = f['properties']
         g = shapely.transform(shape(f['geometry']),
                               lambda c: np.column_stack(naar_rd.transform(c[:, 0], c[:, 1])))
         px = pixels_in(rgb, g)
+        # "dekking" = welk deel van het vlak echt op de foto staat. Bij vlakken
+        # die buiten het testgebied doorlopen is dat minder dan 100%.
         rij = {'lokaal_id': p.get('lokaal_id'), 'klasse': klasse_van(p),
                'oppervlakte_m2': round(g.area, 2), 'n_pixels': int(px.shape[1]),
                'dekking': px.shape[1] * RESOLUTIE_M ** 2 / g.area if g.area > 0 else 0.0}
         rij['exg_gem'], rij['exg_med'], rij['exg_aandeel'] = samenvatting(exg(px[:, None, :])[0], EXG_DREMPEL)
         if cir is not None:
             pc = pixels_in(cir, g)
+            # Optellen van de infrarood- en roodwaarden, voor de bandcontrole hieronder.
             controle.append(pc[[CIR_NIR, CIR_ROOD]].astype(np.float64).sum(axis=1))
             rij['ndvi_gem'], rij['ndvi_med'], rij['ndvi_aandeel'] = samenvatting(ndvi(pc[:, None, :])[0], NDVI_DREMPEL)
+        if ocv_masker is not None:
+            # Aandeel pixels in het vlak dat OpenCV groen vindt (0 = niets, 1 = alles).
+            # Zonder pixels (vlak buiten de foto) blijft het leeg.
+            m = masker_in(ocv_masker, rgb, g)
+            if licht is not None:
+                # Schaduwfilter: alleen pixels die in beide jaren licht zijn.
+                # We noteren ook welk deel van het vlak daardoor is weggelaten,
+                # zodat je ziet hoeveel van het vlak nog echt meetelt.
+                lv = masker_in(licht, rgb, g)
+                rij['ocv_schaduw'] = float(1 - lv.mean()) if lv.size else None
+                m = m[lv]
+            rij['ocv_aandeel'] = float(m.mean()) if m.size else None
         rijen.append(rij)
     rgb.close()
     if cir is not None:
         cir.close()
+        # Bandcontrole: in groenvlakken moet infrarood gemiddeld hoger zijn dan
+        # rood. Is dat niet zo, dan zijn de banden waarschijnlijk verwisseld en
+        # klopt de NDVI niet. Dan stoppen we liever dan foute meldingen te maken.
         nir_som, rood_som = np.sum(controle, axis=0)
         if nir_som <= rood_som:
             raise RuntimeError('CIR-bandcontrole mislukt: band NIR is binnen de groenvlakken niet hoger '
@@ -365,27 +601,66 @@ def bereken(features, rgb_pad, cir_pad):
 # ---------------------------------------------------------------------------
 # Stap 3: meldingen
 # ---------------------------------------------------------------------------
+# Zet een getal om naar tekst met een vast aantal cijfers achter de komma,
+# of een streepje als er geen getal is. Voor de toelichtingen.
 def fmt(v, d=2):
     return '-' if v is None else f'{v:.{d}f}'
 
 
-def beoordeel(rij, met_cir):
+# Beslist voor één vlak of er een melding komt, en zo ja welke.
+# Te kleine vlakken of vlakken die maar half op de foto staan slaan we over,
+# want daar is de meting niet betrouwbaar.
+# m = de drempels om mee te beoordelen. Zonder m: de signaaldrempels (ruime
+# zeef). Met m = MELDING: de strengere meldingsdrempels (strenge zeef).
+def beoordeel(rij, met_cir, m=None):
     """Geeft een meldingstype of None. Alleen met genoeg pixels en genoeg dekking."""
-    if rij['n_pixels'] < MIN_PIXELS or rij['dekking'] < MIN_DEKKING or rij['exg_aandeel'] is None:
+    m = m or {'LAAG_AANDEEL': LAAG_AANDEEL, 'HOOG_AANDEEL': HOOG_AANDEEL,
+              'MIN_PIXELS': MIN_PIXELS, 'MIN_DEKKING': MIN_DEKKING}
+    laag, hoog = m['LAAG_AANDEEL'], m['HOOG_AANDEEL']
+    if rij['n_pixels'] < m['MIN_PIXELS'] or rij['dekking'] < m['MIN_DEKKING'] or rij['exg_aandeel'] is None:
         return None
     e = rij['exg_aandeel']
+    # Zonder infraroodfoto kijken we alleen naar de kleurenfoto.
     if not met_cir:
-        return 'mogelijk_verhard' if e < LAAG_AANDEEL else None
+        return 'mogelijk_verhard' if e < laag else None
     n = rij['ndvi_aandeel']
     if n is None:
         return None
-    if e < LAAG_AANDEEL and n < LAAG_AANDEEL:
+    # Beide metingen zien weinig groen: misschien is het vlak verhard of kaal.
+    # We eisen dat ze het allebei zeggen, zodat één verkeerde meting geen
+    # melding geeft.
+    if e < laag and n < laag:
         return 'mogelijk_verhard'
-    if (e >= HOOG_AANDEEL and n < LAAG_AANDEEL) or (n >= HOOG_AANDEEL and e < LAAG_AANDEEL):
+    # De ene meting ziet veel groen, de andere bijna niets: dat is vreemd en
+    # moet iemand met de hand bekijken (vaak schaduw).
+    if (e >= hoog and n < laag) or (n >= hoog and e < laag):
         return 'groensignaal_tegenstrijdig'
     return None
 
 
+# Strenge zeef voor een groensignaal: geeft (haalt de meldingsdrempels ja/nee,
+# reden in gewone woorden). Het signaal haalt de zeef als dezelfde beoordeling
+# met de strengere meldingsdrempels nog steeds hetzelfde type oplevert.
+def zeef_groen(rij, typ, met_cir):
+    m = MELDING
+    ok = beoordeel(rij, met_cir, m) == typ
+    if rij['n_pixels'] < m['MIN_PIXELS']:
+        return ok, f"{rij['n_pixels']} pixels, minder dan de meldingsdrempel MIN_PIXELS = {m['MIN_PIXELS']}."
+    if rij['dekking'] < m['MIN_DEKKING']:
+        return ok, f"{min(rij['dekking'], 1):.0%} van het vlak op de foto, minder dan MIN_DEKKING = {m['MIN_DEKKING']:.0%}."
+    e = f"{rij['exg_aandeel']:.0%}"
+    n = '-' if rij.get('ndvi_aandeel') is None else f"{rij['ndvi_aandeel']:.0%}"
+    if typ == 'mogelijk_verhard':
+        eis = f"beide onder LAAG_AANDEEL = {m['LAAG_AANDEEL']:.0%}"
+    else:
+        eis = (f"de ene minstens HOOG_AANDEEL = {m['HOOG_AANDEEL']:.0%} en de andere onder "
+               f"LAAG_AANDEEL = {m['LAAG_AANDEEL']:.0%}")
+    return ok, (f"Groene pixels ExG {e}, NDVI {n}; voor een melding: {eis}. "
+                f"{'Gehaald' if ok else 'Niet gehaald'}.")
+
+
+# Maakt de uitlegtekst bij een melding, met de gemeten getallen erin.
+# Zo kan iemand in het dashboard zien wáárom het vlak een melding kreeg.
 def toelichting(rij, met_cir):
     t = (f"ExG: {rij['exg_aandeel'] * 100:.0f}% groene pixels (> {EXG_DREMPEL}), "
          f"gemiddeld {fmt(rij['exg_gem'], 3)}, mediaan {fmt(rij['exg_med'], 3)}.")
@@ -395,6 +670,8 @@ def toelichting(rij, met_cir):
     return t + f" {rij['n_pixels']} pixels van {RESOLUTIE_M} m, {min(rij['dekking'], 1) * 100:.0f}% van het vlak op de foto."
 
 
+# Haalt uit de registratiedatum van een vlak alleen het jaar. Geeft niets
+# terug als de datum leeg of onleesbaar is, in plaats van te crashen.
 def registratiejaar(p):
     if leeg(p.get('tijdstip_registratie')):
         return None
@@ -404,19 +681,26 @@ def registratiejaar(p):
         return None
 
 
+# Zet een lijst meldingen om naar een compleet bestand in precies hetzelfde
+# formaat als meldingen.geojson van maak_meldingen.py. Dat is nodig zodat het
+# dashboard alle meldingen op dezelfde manier kan tonen en voeg_samen.py ze
+# kan samenvoegen. Ook komt er metadata bij: welke data, drempels, foto's en
+# softwareversies zijn gebruikt.
 def collectie(bron_pad, meldingen, typen, prefix, drempels, infos, let_op):
     """FeatureCollection in het formaat van meldingen.geojson.
 
-    meldingen: lijst van (type, bron-feature, toelichting, oppervlakte_m2). Volgorde en
-    nummering: type (volgorde van `typen`), dan lokaal_id; ID = prefix + volgnummer.
+    meldingen: lijst van (type, bron-feature, toelichting, oppervlakte_m2, haalt
+    meldingsdrempels, reden). Volgorde en nummering: type (volgorde van `typen`),
+    dan lokaal_id; ID = prefix + volgnummer.
     """
     bron_pad = Path(bron_pad)
     raw = bron_pad.read_bytes()
     n_objecten = len(json.loads(raw)['features'])
+    # Vaste volgorde, zodat dezelfde melding bij opnieuw draaien hetzelfde nummer krijgt.
     volgorde = {t: n for n, t in enumerate(typen)}
     meldingen = sorted(meldingen, key=lambda m: (volgorde[m[0]], str(m[1]['properties'].get('lokaal_id'))))
     uit = []
-    for n, (typ, f, tekst, opp) in enumerate(meldingen, 1):
+    for n, (typ, f, tekst, opp, zeef, reden) in enumerate(meldingen, 1):
         p = f['properties']
         uit.append({
             'type': 'Feature',
@@ -432,6 +716,10 @@ def collectie(bron_pad, meldingen, typen, prefix, drempels, infos, let_op):
                 'plus_fysiek_voorkomen': p.get('plus_fysiek_voorkomen'),
                 'registratiejaar': registratiejaar(p),
                 'oppervlakte_m2': opp,
+                # Nieuw (ronde 1): haalt dit signaal de strenge meldingsdrempels?
+                # Of het echt als melding telt, bepaalt voeg_samen.py met de score per vlak.
+                'haalt_meldingsdrempels': zeef,
+                'reden_drempels': reden,
             },
         })
     telling = collections.Counter(f['properties']['type'] for f in uit)
@@ -439,11 +727,15 @@ def collectie(bron_pad, meldingen, typen, prefix, drempels, infos, let_op):
         'type': 'FeatureCollection',
         'metadata': {
             'bronbestand': bron_pad.name,
+            # Vingerafdruk van de BGT-data. voeg_samen.py controleert hiermee
+            # of alle meldingenbestanden van dezelfde data komen.
             'sha256_bronbestand': hashlib.sha256(raw).hexdigest(),
             'aantal_objecten': n_objecten,
             'gegenereerd_utc': datetime.now(timezone.utc).isoformat(timespec='seconds'),
             # klein_vlak_m2 en overlap_m2 staan erbij omdat het dashboard ze toont
-            'drempels': {'klein_vlak_m2': 5.0, 'overlap_m2': 0.01, **drempels},
+            'drempels': {'klein_vlak_m2': dr.waarde(D, 'signaal', 'KLEIN_M2'),
+                         'overlap_m2': dr.waarde(D, 'signaal', 'OVERLAP_M2'), **drempels},
+            'drempels_melding': MELDING,
             'bbox_epsg3857': list(BBOX_3857),
             'luchtfoto': infos,
             'software': {'shapely': shapely.__version__, 'rasterio': rasterio.__version__,
@@ -456,13 +748,19 @@ def collectie(bron_pad, meldingen, typen, prefix, drempels, infos, let_op):
     }
 
 
+# Maakt de meldingen van de gewone stand (één jaar): voor elk vlak beoordelen,
+# de vlakken met een melding verzamelen en er een bestand van maken.
 def maak_meldingen_groen(bron_pad, rijen, infos, met_cir):
     features = json.loads(Path(bron_pad).read_bytes())['features']
     meldingen = []
+    # De rijen staan in dezelfde volgorde als de vlakken, dus we kunnen ze
+    # paarsgewijs langslopen.
     for f, rij in zip(features, rijen):
         typ = beoordeel(rij, met_cir)
         if typ:
-            meldingen.append((typ, f, toelichting(rij, met_cir), rij['oppervlakte_m2']))
+            meldingen.append((typ, f, toelichting(rij, met_cir), rij['oppervlakte_m2'],
+                              *zeef_groen(rij, typ, met_cir)))
+    # Zonder infrarood kan "tegenstrijdig" niet voorkomen, dus dat type laten we dan weg.
     typen = TYPEN if met_cir else {k: v for k, v in TYPEN.items() if k == 'mogelijk_verhard'}
     # G- in plaats van M-, zodat ID's niet botsen na samenvoegen met meldingen.geojson
     return collectie(
@@ -482,12 +780,22 @@ def maak_meldingen_groen(bron_pad, rijen, infos, met_cir):
 INDEXEN = ('exg', 'ndvi')
 
 
+# Vergelijkt per vlak het oude en het nieuwe jaar.
+# Het probleem: als het ene jaar in de winter (kale bomen) en het andere in
+# de zomer is gefotografeerd, wordt bijna alles "groener". Daarom kijken we
+# niet naar het ruwe verschil, maar naar het verschil met wat je zou
+# verwachten. De verwachting is: de waarde van vorig jaar plus de gewone
+# stijging bij die soort groen (bijv. alle heesters samen).
+# Wijkt een vlak daar veel van af, dan is er misschien echt iets veranderd.
 def vergelijk(rij_oud, rij_nieuw, jaar_oud, jaar_nieuw):
     """Per vlak: indexen van beide jaren, ruw verschil, verwachting en afwijking."""
+    # Alleen vlakken met genoeg pixels, genoeg dekking en metingen in beide jaren.
     bruikbaar = [i for i, r in enumerate(rij_nieuw)
                  if r['n_pixels'] >= MIN_PIXELS and r['dekking'] >= MIN_DEKKING
                  and all(r[f'{x}_aandeel'] is not None and rij_oud[i][f'{x}_aandeel'] is not None for x in INDEXEN)]
     # Mediane verandering van het aandeel groene pixels per soort groen
+    # (We gebruiken de mediaan, zodat een paar vlakken die echt veranderd zijn
+    # de "gewone" stijging niet verstoren.)
     per_klasse = collections.defaultdict(list)
     for i in bruikbaar:
         per_klasse[rij_nieuw[i]['klasse']].append(i)
@@ -495,9 +803,12 @@ def vergelijk(rij_oud, rij_nieuw, jaar_oud, jaar_nieuw):
             for x in INDEXEN}
     stijging = {}
     for k, ids in per_klasse.items():
+        # Te weinig vlakken van deze soort? Dan de stijging van alle vlakken samen gebruiken.
         stijging[k] = ({x: float(np.median([rij_nieuw[i][f'{x}_aandeel'] - rij_oud[i][f'{x}_aandeel'] for i in ids]))
                         for x in INDEXEN} if len(ids) >= MIN_KLASSE else dict(alle))
 
+    # Nu per vlak een rij maken met alle getallen van beide jaren, het verschil,
+    # de verwachting en de afwijking.
     rijen = []
     ok = set(bruikbaar)
     for i, (o, n) in enumerate(zip(rij_oud, rij_nieuw)):
@@ -508,37 +819,81 @@ def vergelijk(rij_oud, rij_nieuw, jaar_oud, jaar_nieuw):
                 rij[f'{x}_{maat}_{jaar_nieuw}'] = n.get(f'{x}_{maat}')
         rij['bruikbaar'] = i in ok
         for x in INDEXEN:
+            # Het ruwe verschil (nieuw min oud), alleen als beide jaren een waarde hebben.
             for maat in ('gem', 'med', 'aandeel'):
                 a, b = o.get(f'{x}_{maat}'), n.get(f'{x}_{maat}')
                 rij[f'd_{x}_{maat}'] = None if a is None or b is None else b - a
             if i in ok:
                 s = stijging[n['klasse']][x]
+                # Verwachting begrenzen tussen 0 en 1 (0% en 100%), want een
+                # aandeel kan nooit meer dan 100% zijn.
                 verwacht = float(np.clip(o[f'{x}_aandeel'] + s, 0, 1))
                 rij[f'{x}_stijging_klasse'] = s
                 rij[f'{x}_aandeel_verwacht_{jaar_nieuw}'] = verwacht
                 rij[f'{x}_afwijking'] = n[f'{x}_aandeel'] - verwacht
             else:
                 rij[f'{x}_stijging_klasse'] = rij[f'{x}_aandeel_verwacht_{jaar_nieuw}'] = rij[f'{x}_afwijking'] = None
+        # OpenCV-groen (alleen met --opencv): per jaar het aandeel en het ruwe
+        # verschil. Achteraan in de rij, zodat de bestaande kolommen gelijk blijven.
+        # Het telt niet mee voor de meldingen.
+        if 'ocv_aandeel' in n:
+            a, b = o.get('ocv_aandeel'), n.get('ocv_aandeel')
+            rij[f'ocv_aandeel_{jaar_oud}'] = a
+            rij[f'ocv_aandeel_{jaar_nieuw}'] = b
+            rij['d_ocv_aandeel'] = None if a is None or b is None else b - a
+        # Alleen met schaduwfilter: deel van het vlak dat als schaduw is weggelaten
+        # (voor beide jaren hetzelfde, want het filter kijkt naar beide jaren).
+        if 'ocv_schaduw' in n:
+            rij['ocv_schaduw_weggelaten'] = n['ocv_schaduw']
         rijen.append(rij)
     return rijen, stijging
 
 
-def beoordeel_verschil(rij):
+# Beslist per vlak of er een verschilmelding komt. Alleen als beide metingen
+# (ExG én NDVI) dezelfde kant op duidelijk afwijken. Dat maakt toevallige
+# uitschieters in één van de twee foto's minder belangrijk.
+# Met m = MELDING gelden daarnaast de strengere MIN_PIXELS en MIN_DEKKING en de
+# meldingswaarde van VERANDERING_DREMPEL (strenge zeef). De verwachting en de
+# afwijking zelf blijven die van de signaalberekening.
+def beoordeel_verschil(rij, m=None):
     if not rij['bruikbaar']:
         return None
+    grens = VERANDERING_DREMPEL
+    if m:
+        if rij['n_pixels'] < m['MIN_PIXELS'] or rij['dekking'] < m['MIN_DEKKING']:
+            return None
+        grens = m['VERANDERING_DREMPEL']
     e, n = rij['exg_afwijking'], rij['ndvi_afwijking']
-    if e <= -VERANDERING_DREMPEL and n <= -VERANDERING_DREMPEL:
+    if e <= -grens and n <= -grens:
         return 'groen_afgenomen'
-    if e >= VERANDERING_DREMPEL and n >= VERANDERING_DREMPEL:
+    if e >= grens and n >= grens:
         return 'groen_toegenomen'
     return None
 
 
+# Strenge zeef voor een verschilsignaal: (haalt de meldingsdrempels, reden).
+def zeef_verschil(rij, typ):
+    m = MELDING
+    ok = beoordeel_verschil(rij, m) == typ
+    if rij['n_pixels'] < m['MIN_PIXELS']:
+        return ok, f"{rij['n_pixels']} pixels, minder dan de meldingsdrempel MIN_PIXELS = {m['MIN_PIXELS']}."
+    if rij['dekking'] < m['MIN_DEKKING']:
+        return ok, f"{min(rij['dekking'], 1):.0%} van het vlak op de foto, minder dan MIN_DEKKING = {m['MIN_DEKKING']:.0%}."
+    return ok, (f"Afwijking ExG {rij['exg_afwijking'] * 100:+.0f} pp, NDVI {rij['ndvi_afwijking'] * 100:+.0f} pp; "
+                f"voor een melding beide minstens {m['VERANDERING_DREMPEL'] * 100:.0f} pp dezelfde kant op "
+                f"(VERANDERING_DREMPEL). {'Gehaald' if ok else 'Niet gehaald'}.")
+
+
+# Maakt een korte tekst over hoe de bomen erbij stonden in beide jaren
+# (kaal of in blad). Die komt in de uitleg, zodat de lezer het seizoen meeweegt.
 def conditie_tekst(oud, nieuw):
     return (f"RGB {oud} {CONDITIE[oud]['rgb']}, {nieuw} {CONDITIE[nieuw]['rgb']}; "
             f"infrarood {oud} {CONDITIE[oud]['cir']}, {nieuw} {CONDITIE[nieuw]['cir']}")
 
 
+# Geeft de namen en uitleg van de verschilmeldingen voor een bepaald jaarpaar.
+# Voor 2025-2026 blijven de oude teksten, zodat bestaande meldingen in het
+# dashboard niet veranderen. Voor andere paren worden de jaartallen ingevuld.
 def typen_verschil(oud, nieuw):
     """Label, ernst en uitleg per jaarpaar.
 
@@ -564,6 +919,8 @@ def typen_verschil(oud, nieuw):
     }
 
 
+# Maakt de uitlegtekst bij een verschilmelding, met de getallen van beide
+# jaren, de verwachting en de afwijking.
 def toelichting_verschil(rij, jaar_oud, jaar_nieuw, p=None):
     delen = []
     for x, naam in (('exg', 'ExG'), ('ndvi', 'NDVI')):
@@ -576,6 +933,9 @@ def toelichting_verschil(rij, jaar_oud, jaar_nieuw, p=None):
     if (jaar_oud, jaar_nieuw) == OORSPRONKELIJK_PAAR:
         return tekst
     tekst = f'Vergelijking {jaar_oud}-{jaar_nieuw}. ' + tekst
+    # Is het vlak pas na het oude jaar in de BGT gezet, dan bestond het toen
+    # misschien nog niet. Dan is "groen toegenomen" logisch en geen fout.
+    # Daarom zetten we er een waarschuwing bij.
     jaar = registratiejaar(p or {})
     if jaar is not None and jaar > jaar_oud:
         tekst += (f' LET OP: registratiejaar {jaar} is later dan {jaar_oud}; het object bestond '
@@ -583,6 +943,8 @@ def toelichting_verschil(rij, jaar_oud, jaar_nieuw, p=None):
     return tekst
 
 
+# Maakt het bestand met verschilmeldingen voor twee jaren: elk vlak beoordelen,
+# uitleg erbij en alles in het vaste formaat via collectie().
 def maak_meldingen_verschil(bron_pad, rijen, infos, jaar_oud, jaar_nieuw, prefix, extra=None):
     features = json.loads(Path(bron_pad).read_bytes())['features']
     meldingen = []
@@ -590,7 +952,8 @@ def maak_meldingen_verschil(bron_pad, rijen, infos, jaar_oud, jaar_nieuw, prefix
         typ = beoordeel_verschil(rij)
         if typ:
             meldingen.append((typ, f, toelichting_verschil(rij, jaar_oud, jaar_nieuw, f['properties']),
-                              rij['oppervlakte_m2']))
+                              rij['oppervlakte_m2'], *zeef_verschil(rij, typ)))
+    # Een waarschuwingstekst voor het hele bestand, met het seizoen erin.
     if (jaar_oud, jaar_nieuw) == OORSPRONKELIJK_PAAR:
         let_op = (f'Een melding is een signaal en geen vastgestelde fout. De luchtfoto\'s van {jaar_oud} '
                   f'en {jaar_nieuw} vallen volgens de metadata allebei in jan-jun, maar {jaar_oud} is '
@@ -614,6 +977,9 @@ def maak_meldingen_verschil(bron_pad, rijen, infos, jaar_oud, jaar_nieuw, prefix
     return resultaat
 
 
+# Berekent voor het hele testgebied (alle pixels, ook buiten de groenvlakken)
+# de mediane ExG en NDVI per jaar. Dat geeft een algemeen beeld: is het ene
+# jaar als geheel groener dan het andere (bijvoorbeeld door het seizoen)?
 def gebied_medianen(paden, jaren):
     """Mediane NDVI en ExG over alle pixels van het testgebied, per jaar."""
     uit = {}
@@ -623,15 +989,37 @@ def gebied_medianen(paden, jaren):
     return uit
 
 
+# Schrijft de tabel met per vlak alle getallen naar een CSV-bestand.
+# CSV is een simpel tabelbestand dat je in Excel kunt openen. We gebruiken ;
+# als scheidingsteken, omdat een Nederlandse Excel dat verwacht.
 def schrijf_csv(pad, rijen):
     velden = list(rijen[0].keys())
     with open(pad, 'w', newline='', encoding='utf-8') as fh:
         w = csv.DictWriter(fh, fieldnames=velden, delimiter=';')
         w.writeheader()
         for r in rijen:
+            # Kommagetallen op 4 decimalen, zodat de tabel leesbaar blijft.
             w.writerow({k: (f'{v:.4f}' if isinstance(v, float) else v) for k, v in r.items()})
 
 
+# Toont per jaar in het venster hoe OpenCV-groen zich verhoudt tot ExG en NDVI:
+# het mediane aandeel groen per vlak, voor alle vlakken met genoeg pixels.
+# Zo zie je snel of de drie methoden ongeveer hetzelfde zien.
+def print_opencv(rij_per_jaar):
+    for jaar, rijen in rij_per_jaar.items():
+        goed = [r for r in rijen if r['n_pixels'] >= MIN_PIXELS and r['dekking'] >= MIN_DEKKING]
+        delen = []
+        for x in ('exg', 'ndvi', 'ocv'):
+            w = [r[f'{x}_aandeel'] for r in goed if r.get(f'{x}_aandeel') is not None]
+            if w:
+                delen.append(f'{x.upper()} {np.median(w):.2f}')
+        print(f'  {jaar}: mediaan aandeel groen per vlak: ' + ', '.join(delen))
+
+
+# Het startpunt van de gewone stand (één jaar, 2026). Leest de opties van de
+# opdrachtregel en voert dan de drie stappen uit: foto's ophalen, groen per
+# vlak berekenen en meldingen maken. Met --vergelijk gaat het door naar
+# main_vergelijk().
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -647,12 +1035,20 @@ def main():
                              f'Beschikbaar: {", ".join(map(str, sorted(LAGEN)))}')
     parser.add_argument('--prefix', default=None,
                         help='ID-prefix voor de verschilmeldingen (standaard uit PREFIX_VERSCHIL)')
+    # Standaard uit: dan is alles precies zoals voorheen.
+    parser.add_argument('--opencv', action='store_true',
+                        help='ook het aandeel OpenCV-groen per vlak in de CSV (groen_opencv.py); '
+                             'verandert de meldingen niet')
+    # --drempels (bestand) en --drempel NAAM=WAARDE, zoals in alle scripts.
+    dr.voeg_argumenten_toe(parser)
     args = parser.parse_args()
+    stel_drempels_in(dr.laad(args.drempels, args.drempel))
     if args.vergelijk:
         return main_vergelijk(args, parser)
 
     uit = Path(args.uitvoer or 'dashboard/meldingen_groen.geojson')
     csv_pad = Path(args.data) / STATS_CSV
+    # Veiligheid: nooit een bestaand uitvoerbestand overschrijven.
     for pad in (uit, csv_pad):
         if pad.exists():
             parser.error(f'{pad} bestaat al; verwijder het of kies een andere naam')
@@ -661,29 +1057,43 @@ def main():
     rgb_pad, rgb_info = download('rgb', args.data)
     cir_pad, cir_info = (None, None)
     if not args.zonder_cir:
+        # Lukt de infraroodfoto niet, dan gaan we door met alleen de kleurenfoto,
+        # in plaats van helemaal te stoppen.
         try:
             cir_pad, cir_info = download('cir', args.data)
         except RuntimeError as e:
             print(f'  LET OP: infrarood niet gelukt, verder met alleen RGB.\n  {e}')
     met_cir = cir_pad is not None
+    # De lange lijst webadressen laten we weg uit de metadata van de meldingen;
+    # die staat al in het .json-bestand naast de foto.
     infos = {'rgb': {k: v for k, v in rgb_info.items() if k != 'getmap_urls'}}
     if met_cir:
         infos['cir'] = {k: v for k, v in cir_info.items() if k != 'getmap_urls'}
 
     print('Stap 2: groenindex per vlak')
     features = json.loads(Path(args.bestand).read_bytes())['features']
-    rijen = bereken(features, rgb_pad, cir_pad)
+    rijen = bereken(features, rgb_pad, cir_pad, ocv=args.opencv)
     csv_pad.parent.mkdir(parents=True, exist_ok=True)
     schrijf_csv(csv_pad, rijen)
     print(f'  {len(rijen)} vlakken -> {csv_pad}')
+    if args.opencv:
+        print_opencv({JAAR: rijen})
 
     print('Stap 3: meldingen')
     resultaat = maak_meldingen_groen(args.bestand, rijen, infos, met_cir)
     uit.parent.mkdir(parents=True, exist_ok=True)
     uit.write_text(json.dumps(resultaat, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     print(f"  {len(resultaat['features'])} meldingen -> {uit}")
+    # Hoeveel signalen halen de strenge meldingsdrempels? (Of ze echt als
+    # melding tellen, bepaalt voeg_samen.py met de score per vlak.)
+    zeef = collections.Counter(f['properties']['type'] for f in resultaat['features']
+                               if f['properties']['haalt_meldingsdrempels'])
+    print('  halen de meldingsdrempels: ' + ', '.join(
+        f'{t} {zeef.get(t, 0)} van {n}' for t, n in resultaat['metadata']['aantal_per_type'].items()))
 
     # Test-overzicht: per soort groen hoeveel vlakken gemarkeerd
+    # (Zo zie je snel of één soort groen opvallend vaak een melding krijgt.
+    # Dat kan wijzen op een drempel die voor die soort niet goed werkt.)
     per_klasse = collections.Counter(r['klasse'] for r in rijen)
     gemarkeerd = collections.defaultdict(collections.Counter)
     klasse_van_id = {r['lokaal_id']: r['klasse'] for r in rijen}
@@ -693,13 +1103,19 @@ def main():
     print('\n  soort groen               vlakken  ' + '  '.join(f'{t:>24}' for t in typen))
     for k, n in per_klasse.most_common():
         print(f'  {k:<25} {n:7d}  ' + '  '.join(f'{gemarkeerd[t][k]:>24d}' for t in typen))
+    # Laten zien hoeveel vlakken zijn overgeslagen, zodat duidelijk is dat
+    # "geen melding" niet altijd "in orde" betekent.
     te_klein = sum(r['n_pixels'] < MIN_PIXELS for r in rijen)
     weinig_dekking = sum(r['n_pixels'] >= MIN_PIXELS and r['dekking'] < MIN_DEKKING for r in rijen)
     print(f'\n  {te_klein} vlakken overgeslagen: minder dan {MIN_PIXELS} pixels.')
     print(f'  {weinig_dekking} vlakken overgeslagen: minder dan {MIN_DEKKING:.0%} van het vlak op de foto (randobjecten).')
 
 
+# Het startpunt van de vergelijkstand (twee jaren). Controleert eerst de
+# opgegeven jaren, haalt de foto's van beide jaren op, waarschuwt voor
+# verschillen in seizoen of fotosoort, en maakt dan de verschilmeldingen.
 def main_vergelijk(args, parser):
+    # Eén jaar opgegeven? Dan vergelijken we met 2026.
     jaren = args.vergelijk + [JAAR] if len(args.vergelijk) == 1 else args.vergelijk
     if len(jaren) != 2 or jaren[0] == jaren[1]:
         parser.error('--vergelijk verwacht één of twee verschillende jaren')
@@ -707,6 +1123,8 @@ def main_vergelijk(args, parser):
     if onbekend:
         parser.error(f'onbekend jaar {onbekend}; beschikbaar: {sorted(LAGEN)}')
     oud, nieuw = sorted(jaren)
+    # De beginletter voor de meldingnummers kiezen en controleren dat die niet
+    # al door een ander jaarpaar of script (M, G) wordt gebruikt.
     prefix = args.prefix or PREFIX_VERSCHIL.get((oud, nieuw))
     if not prefix:
         parser.error(f'geen ID-prefix voor {oud}-{nieuw}; geef --prefix of vul PREFIX_VERSCHIL aan')
@@ -731,14 +1149,19 @@ def main_vergelijk(args, parser):
             # Geen terugval op alleen RGB: zonder infrarood is de vergelijking niet compleet
             paden[jaar, soort], info = download(soort, args.data, jaar)
             infos[f'{soort}_{jaar}'] = {k: v for k, v in info.items() if k != 'getmap_urls'}
+    # Controle: liggen de foto's van beide jaren precies op hetzelfde
+    # pixelraster? Anders vergelijken we verkeerde pixels met elkaar.
     for soort in ('rgb', 'cir'):
         with rasterio.open(paden[oud, soort]) as a, rasterio.open(paden[nieuw, soort]) as b:
             if (a.transform, a.shape, a.crs) != (b.transform, b.shape, b.crs):
                 raise RuntimeError(f'{soort}: rasters {oud} en {nieuw} liggen niet op hetzelfde grid')
+    # Waarschuwingen over het seizoen: zijn de foto's in andere maanden gemaakt?
+    # Dat stopt het script niet, maar de gebruiker moet het weten.
     maanden = {}
     for j in (oud, nieuw):
         for soort in ('rgb', 'cir'):
             p = OPNAME[j][soort][0]
+            # Alleen maand en dag ("01-01"), zonder jaartal, om te kunnen vergelijken.
             maanden[j, soort] = (p[0][5:], p[1][5:])
             print(f'  opnameperiode {soort} {j} volgens metadata: {p[0]} t/m {p[1]}')
     for soort in ('rgb', 'cir'):
@@ -747,6 +1170,7 @@ def main_vergelijk(args, parser):
     for j in (oud, nieuw):
         if maanden[j, 'rgb'] != maanden[j, 'cir']:
             print(f'  LET OP: in {j} komen RGB en infrarood uit verschillende vluchten (andere periode).')
+    # Waarschuwing als het fotoproduct verschilt (bijv. scherpe tegenover 25 cm-foto).
     for soort in ('rgb', 'cir'):
         a, b = LAGEN[oud][soort], LAGEN[nieuw][soort]
         if a[5:] != b[5:]:
@@ -757,13 +1181,32 @@ def main_vergelijk(args, parser):
     print('  mediaan hele gebied: ' + ', '.join(
         f"{x.upper()} {med[oud][x]:.3f} -> {med[nieuw][x]:.3f} ({verschil_gebied[x]:+.3f})" for x in INDEXEN))
 
+    # Schaduwfilter (alleen met --opencv, aan/uit in drempels.json).
+    # Het lichtmasker wordt één keer gemaakt uit de kleurenfoto's van beide
+    # jaren en daarna voor beide jaren gebruikt, zodat in beide jaren precies
+    # dezelfde pixels meetellen. ExG en NDVI gebruiken het niet.
+    licht = None
+    if args.opencv:
+        instelling = lees_drempels(D)
+        if instelling['schaduwfilter']:
+            from groen_opencv import maak_lichtmasker
+            with rasterio.open(paden[oud, 'rgb']) as a, rasterio.open(paden[nieuw, 'rgb']) as b:
+                licht = maak_lichtmasker(a.read(), b.read(), instelling['schaduw_v'])
+            print(f"  schaduwfilter OpenCV AAN (V < {instelling['schaduw_v']} in één van beide jaren telt niet mee): "
+                  f'{(1 - licht.mean()) * 100:.1f}% van het gebied weggelaten')
+        else:
+            print('  schaduwfilter OpenCV UIT')
+
     print('Stap 2: groenindex per vlak, per jaar')
     features = json.loads(Path(args.bestand).read_bytes())['features']
-    rij = {j: bereken(features, paden[j, 'rgb'], paden[j, 'cir']) for j in (oud, nieuw)}
+    # Voor elk jaar apart de groenwaarden per vlak berekenen, daarna vergelijken.
+    rij = {j: bereken(features, paden[j, 'rgb'], paden[j, 'cir'], ocv=args.opencv, licht=licht) for j in (oud, nieuw)}
     rijen, stijging = vergelijk(rij[oud], rij[nieuw], oud, nieuw)
     csv_pad.parent.mkdir(parents=True, exist_ok=True)
     schrijf_csv(csv_pad, rijen)
     print(f'  {len(rijen)} vlakken -> {csv_pad}')
+    if args.opencv:
+        print_opencv(rij)
     print(f'  mediane verandering aandeel groene pixels {oud} -> {nieuw} per soort (ExG / NDVI):')
     for k, s in sorted(stijging.items(), key=lambda kv: kv[0]):
         print(f"    {k:<25} {s['exg']:+.2f} / {s['ndvi']:+.2f}")
@@ -772,11 +1215,17 @@ def main_vergelijk(args, parser):
     verschil_vlakken = {x: float(np.median([r[f'd_{x}_aandeel'] for r in bruikbaar])) for x in INDEXEN}
     print('  mediane verandering aandeel groene pixels, alle bruikbare vlakken: ' + ', '.join(
         f'{x.upper()} {verschil_vlakken[x]:+.3f}' for x in INDEXEN))
+    # De robuuste spreiding: hoe ver vlakken normaal van de verwachting afwijken.
+    # MAD = de mediaan van hoe ver elke waarde van de mediaan ligt. Keer 1,4826
+    # maakt het vergelijkbaar met de gewone standaardafwijking (een bekende
+    # vaste omrekenfactor). Hiermee is VERANDERING_DREMPEL gekozen.
     for x in INDEXEN:
         a = np.array([r[f'{x}_afwijking'] for r in bruikbaar])
         print(f'  robuuste spreiding afwijking {x.upper()}: {np.median(np.abs(a - np.median(a))) * 1.4826:.3f}')
 
     print('Stap 3: meldingen')
+    # Voor andere jaarparen dan 2025-2026 extra gegevens in de metadata zetten,
+    # zodat later te zien is onder welke omstandigheden vergeleken is.
     extra = None
     if (oud, nieuw) != OORSPRONKELIJK_PAAR:
         extra = {
@@ -790,7 +1239,14 @@ def main_vergelijk(args, parser):
     uit.parent.mkdir(parents=True, exist_ok=True)
     uit.write_text(json.dumps(resultaat, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     print(f"  {len(resultaat['features'])} meldingen -> {uit}")
+    # Hoeveel signalen halen de strenge meldingsdrempels? (Of ze echt als
+    # melding tellen, bepaalt voeg_samen.py met de score per vlak.)
+    zeef = collections.Counter(f['properties']['type'] for f in resultaat['features']
+                               if f['properties']['haalt_meldingsdrempels'])
+    print('  halen de meldingsdrempels: ' + ', '.join(
+        f'{t} {zeef.get(t, 0)} van {n}' for t, n in resultaat['metadata']['aantal_per_type'].items()))
 
+    # Overzicht per soort groen, net als in de gewone stand.
     per_klasse = collections.Counter(r['klasse'] for r in rijen)
     gemarkeerd = collections.defaultdict(collections.Counter)
     klasse_van_id = {r['lokaal_id']: r['klasse'] for r in rijen}
@@ -806,11 +1262,14 @@ def main_vergelijk(args, parser):
              and 'LET OP: registratiejaar' in f['properties']['toelichting']]
     if (oud, nieuw) != OORSPRONKELIJK_PAAR:
         print(f'  {len(later)} meldingen met registratiejaar na {oud} (gemarkeerd in de toelichting).')
+    # Gevoeligheidstest: hoeveel meldingen zou je krijgen bij andere drempels?
+    # Zo zie je hoe sterk de uitkomst afhangt van de gekozen 0,40.
     print('  gevoeligheid (afgenomen / toegenomen): ' + ', '.join(
         f"{t:.2f} -> {sum(r['exg_afwijking'] <= -t and r['ndvi_afwijking'] <= -t for r in bruikbaar)} / "
         f"{sum(r['exg_afwijking'] >= t and r['ndvi_afwijking'] >= t for r in bruikbaar)}"
         for t in (0.30, 0.40, 0.50, 0.60)))
 
 
+# main() alleen uitvoeren als je dit bestand zelf start.
 if __name__ == '__main__':
     main()
