@@ -212,7 +212,8 @@
   let alle = [];          // alle features, gesorteerd
   const perId = new Map();
   // ookSignalen: ook signalen tonen die niet als melding tellen (regel B, zie voeg_samen.py). Standaard uit.
-  const state = { types: new Set(), ernsten: new Set(), status: 'alle', zoek: '', ookSignalen: false };
+  // alleenOcv: alleen signalen tonen waarvan opencv_oordeel "bevestigd" is (ronde 3, beta). Standaard uit.
+  const state = { types: new Set(), ernsten: new Set(), status: 'alle', zoek: '', ookSignalen: false, alleenOcv: false };
   // Een signaal telt als melding tenzij telt_als_melding expliciet false is (oudere bestanden hebben het veld niet).
   const telt = (f) => f.properties.telt_als_melding !== false;
   let geselecteerd = null;
@@ -260,6 +261,7 @@
   const zichtbaar = (f, negeerStatus) => {
     const p = f.properties;
     if (!state.ookSignalen && !telt(f)) return false;
+    if (state.alleenOcv && p.opencv_oordeel !== 'bevestigd') return false;
     if (!state.types.has(p.type) || !state.ernsten.has(p.ernst)) return false;
     if (!negeerStatus && state.status !== 'alle' && statusVan(p.id) !== state.status) return false;
     if (state.zoek) {
@@ -469,6 +471,14 @@
     ookS.addEventListener('change', () => { state.ookSignalen = ookS.checked; herteken(); });
     paneel.append(el('label', { class: 'rij zonder', title: 'Signalen die de meldingsdrempels of de minimale score per vlak niet halen. Ze blijven te beoordelen.' },
       ookS, el('span', { text: 'Ook signalen tonen die niet als melding tellen' }), el('span')));
+    // Vinkje "Alleen meldingen die OpenCV bevestigt" (alleen als de data opencv_oordeel heeft)
+    if (alle.some((f) => f.properties.opencv_oordeel != null)) {
+      const alleenO = el('input', { type: 'checkbox', id: 'f-alleen-ocv', checked: state.alleenOcv });
+      alleenO.addEventListener('change', () => { state.alleenOcv = alleenO.checked; herteken(); });
+      const nBev = alle.filter((f) => telt(f) && f.properties.opencv_oordeel === 'bevestigd').length;
+      paneel.append(el('label', { class: 'rij zonder', title: OCV_UITLEG },
+        alleenO, el('span', { text: 'Alleen meldingen die OpenCV bevestigt (beta)' }), el('span', { class: 'aantal', text: String(nBev) })));
+    }
     paneel.append(el('p', { class: 'klein', text: 'Per soort: meldingen (signalen).' }));
     Object.keys(typeInfo).forEach((t) => {
       const n = aantalType(t), info = typeInfo[t];
@@ -548,6 +558,7 @@
     state.status = 'alle';
     state.zoek = '';
     state.ookSignalen = false;
+    state.alleenOcv = false;
     lagenState.vlakken = true;
     lagenState.meldingen = true;
     lagenState.ocv = false;
@@ -620,6 +631,12 @@
           el('dt', { text: 'Telt als melding' }), el('dd', {}, el('strong', { text: p.telt_als_melding ? 'Ja' : 'Nee, alleen signaal' })),
           el('dt', { text: 'Waarom' }), el('dd', { text: p.reden_melding || '-' }),
           el('dt', { text: 'Score van het vlak' }), el('dd', { text: p.score_vlak != null ? String(p.score_vlak) + (meta.score ? ` (minimaal ${meta.score.minimum})` : '') : '-' }),
+        ] : null,
+        // Ronde 3: ziet OpenCV hetzelfde als ExG en NDVI? (beta, telt niet mee)
+        p.opencv_oordeel != null ? [
+          el('dt', { text: 'OpenCV-oordeel (beta)' }),
+          el('dd', {}, el('strong', { text: p.opencv_oordeel }), p.opencv_reden ? el('div', { class: 'klein', text: p.opencv_reden }) : null,
+            p.opencv_oordeel !== 'n.v.t.' ? el('div', { class: 'klein', text: OCV_UITLEG }) : null),
         ] : null,
         el('dt', { text: 'Toelichting' }), el('dd', { text: p.toelichting || '-' }),
         el('dt', { text: 'lokaal_id' }), el('dd', { text: p.lokaal_id || '-' }),

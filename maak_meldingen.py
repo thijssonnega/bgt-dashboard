@@ -313,6 +313,8 @@ def maak_meldingen(pad, d=None):
                 # Of het echt als melding telt, bepaalt voeg_samen.py met de score per vlak.
                 'haalt_meldingsdrempels': m['zeef'],
                 'reden_drempels': m['reden'],
+                # Ronde 3: OpenCV beoordeelt alleen groensignalen; deze soorten niet.
+                'opencv_oordeel': 'n.v.t.',
             },
         })
 

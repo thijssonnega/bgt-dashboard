@@ -1,5 +1,20 @@
 # Wijzigingen
 
+## Ronde 3 (30-11-2026): OpenCV-oordeel per groensignaal (beta)
+
+**Wat is toegevoegd**
+- Veld `opencv_oordeel` (met `opencv_reden`) bij elk signaal van mogelijk verhard of kaal, groen afgenomen, groen toegenomen en groensignaal tegenstrijdig. De waarden zijn "bevestigd", "oneens" of "geen waarde"; bij tegenstrijdig "eens met ExG", "eens met NDVI" of "geen van beide". Andere soorten krijgen "n.v.t.". OpenCV gebruikt dezelfde signaaldrempels uit `drempels.json` als ExG en NDVI (`LAAG_AANDEEL`, `HOOG_AANDEEL`, `VERANDERING_DREMPEL`). Bij de jaarvergelijking gebruikt OpenCV ook dezelfde correctie per soort groen (nieuwe CSV-kolommen `ocv_stijging_klasse`, `ocv_aandeel_verwacht_<jaar>` en `ocv_afwijking`).
+- `metadata.opencv_oordeel` in de samengevoegde bestanden: telling per soort, voor meldingen en voor signalen.
+- Dashboard: het oordeel staat in het detailpaneel, en er is een vinkje "Alleen meldingen die OpenCV bevestigt (beta)", standaard uit.
+
+**Resultaat:** `telt_als_melding` is ongewijzigd: 24 meldingen (353 signalen), dezelfde ID's. Van de 24 meldingen zijn er 16 bevestigd (mogelijk verhard 11 van 11, groen afgenomen 5 van 12), 7 oneens (allemaal groen afgenomen) en 1 n.v.t. (plus-kenmerk onbekend). X-0001 is bevestigd, X-0008 is oneens.
+
+**Keuze: geen "2 van 3".** OpenCV stemt niet mee over wat een melding is. OpenCV en ExG gebruiken allebei de kleur van dezelfde RGB-foto (niet onafhankelijk), OpenCV is niet gevalideerd op de PDOK-foto's, en de meldingen en ID's uit ronde 1 blijven de basis voor beoordeling en eindtoets. Zie de README.
+
+**Open punten**
+- Bij groen afgenomen is OpenCV het bij 7 van de 12 meldingen oneens, ook bij X-0008 (bij nakijken een echte verandering). Of OpenCV hier iets toevoegt, moet blijken uit de beoordelingen in het dashboard.
+- Het oordeel gebruikt de signaaldrempels. Met de strengere `LAAG_AANDEEL` van de meldingszeef (0,10) zouden 10 van de 11 verhard-meldingen bevestigd zijn (G-0007 heeft 14% OpenCV-groen).
+
 ## Ronde 2 (30-11-2026): OpenCV-groenherkenning per BGT-vlak
 
 **Wat is toegevoegd.** De groenherkenning uit DMG 1/2 (`groen_verandering.py` en `dmg2_vlekken.py`: HSV-grenzen 30–95 / 25–255 / 20–255, opening 3×3) is gekoppeld aan `groensignaal.py`, als extra informatie naast ExG en NDVI.

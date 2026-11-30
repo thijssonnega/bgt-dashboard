@@ -682,6 +682,51 @@ def registratiejaar(p):
         return None
 
 
+# ---------------------------------------------------------------------------
+# OpenCV-oordeel (ronde 3, beta). Ziet OpenCV hetzelfde als ExG en NDVI?
+# Met dezelfde drempels uit drempels.json (deel "signaal", de drempels waarmee
+# het signaal is ontstaan). Alleen extra informatie: het verandert niets aan
+# het signaal of aan telt_als_melding. Geeft (oordeel, reden).
+#   "bevestigd"      OpenCV ziet dezelfde richting
+#   "oneens"         OpenCV ziet dat niet
+#   "geen waarde"    geen OpenCV-waarde (zonder --opencv, of vlak helemaal in schaduw)
+#   tegenstrijdig:   "eens met ExG", "eens met NDVI" of "geen van beide"
+# ---------------------------------------------------------------------------
+def ocv_oordeel_groen(rij, typ):
+    if rij.get('ocv_aandeel') is None:
+        return 'geen waarde', ('Geen OpenCV-waarde voor dit vlak.' if 'ocv_aandeel' in rij
+                               else 'Geen OpenCV-waarde: gedraaid zonder --opencv.')
+    o, laag, hoog = rij['ocv_aandeel'], LAAG_AANDEEL, HOOG_AANDEEL
+    if typ == 'mogelijk_verhard':
+        ok = o < laag
+        return ('bevestigd' if ok else 'oneens'), (
+            f'OpenCV-groen {JAAR}: {o:.0%}. ExG en NDVI zien minder dan {laag:.0%} groen (LAAG_AANDEEL); '
+            f"OpenCV {'ook' if ok else 'niet'}.")
+    # Tegenstrijdig: de ene index ziet duidelijk groen, de andere bijna niets.
+    # Met welke van de twee is OpenCV het eens?
+    kant = lambda v: 'groen' if v >= hoog else 'weinig groen' if v < laag else 'ertussenin'
+    k, ke, kn = kant(o), kant(rij['exg_aandeel']), kant(rij['ndvi_aandeel'])
+    oordeel = 'eens met ExG' if k == ke else 'eens met NDVI' if k == kn else 'geen van beide'
+    return oordeel, (f"OpenCV-groen {JAAR}: {o:.0%} ({k}); ExG {rij['exg_aandeel']:.0%} ({ke}), "
+                     f"NDVI {rij['ndvi_aandeel']:.0%} ({kn}). Grenzen: < {laag:.0%} weinig, ≥ {hoog:.0%} groen.")
+
+
+def ocv_oordeel_verschil(rij, typ, jaar_oud, jaar_nieuw):
+    if 'ocv_afwijking' not in rij:
+        return 'geen waarde', 'Geen OpenCV-waarde: gedraaid zonder --opencv.'
+    a = rij['ocv_afwijking']
+    if a is None:
+        return 'geen waarde', 'Geen OpenCV-waarde voor dit vlak in een van beide jaren (bijv. helemaal schaduw).'
+    grens = VERANDERING_DREMPEL
+    ok = a <= -grens if typ == 'groen_afgenomen' else a >= grens
+    richting = 'minder' if typ == 'groen_afgenomen' else 'meer'
+    return ('bevestigd' if ok else 'oneens'), (
+        f"OpenCV-groen {rij[f'ocv_aandeel_{jaar_oud}']:.0%} ({jaar_oud}) -> {rij[f'ocv_aandeel_{jaar_nieuw}']:.0%} "
+        f"({jaar_nieuw}), verwacht {rij[f'ocv_aandeel_verwacht_{jaar_nieuw}']:.0%}, afwijking {a * 100:+.0f} pp. "
+        f'ExG en NDVI zien minstens {grens * 100:.0f} pp {richting} groen dan verwacht (VERANDERING_DREMPEL, '
+        f"zelfde correctie per soort groen); OpenCV {'ook' if ok else 'niet'}.")
+
+
 # Zet een lijst meldingen om naar een compleet bestand in precies hetzelfde
 # formaat als meldingen.geojson van maak_meldingen.py. Dat is nodig zodat het
 # dashboard alle meldingen op dezelfde manier kan tonen en voeg_samen.py ze
@@ -701,7 +746,7 @@ def collectie(bron_pad, meldingen, typen, prefix, drempels, infos, let_op):
     volgorde = {t: n for n, t in enumerate(typen)}
     meldingen = sorted(meldingen, key=lambda m: (volgorde[m[0]], str(m[1]['properties'].get('lokaal_id'))))
     uit = []
-    for n, (typ, f, tekst, opp, zeef, reden) in enumerate(meldingen, 1):
+    for n, (typ, f, tekst, opp, zeef, reden, ocv_oordeel, ocv_reden) in enumerate(meldingen, 1):
         p = f['properties']
         uit.append({
             'type': 'Feature',
@@ -721,6 +766,9 @@ def collectie(bron_pad, meldingen, typen, prefix, drempels, infos, let_op):
                 # Of het echt als melding telt, bepaalt voeg_samen.py met de score per vlak.
                 'haalt_meldingsdrempels': zeef,
                 'reden_drempels': reden,
+                # Ronde 3: ziet OpenCV hetzelfde? Alleen informatie, telt niet mee.
+                'opencv_oordeel': ocv_oordeel,
+                'opencv_reden': ocv_reden,
             },
         })
     telling = collections.Counter(f['properties']['type'] for f in uit)
@@ -760,7 +808,7 @@ def maak_meldingen_groen(bron_pad, rijen, infos, met_cir):
         typ = beoordeel(rij, met_cir)
         if typ:
             meldingen.append((typ, f, toelichting(rij, met_cir), rij['oppervlakte_m2'],
-                              *zeef_groen(rij, typ, met_cir)))
+                              *zeef_groen(rij, typ, met_cir), *ocv_oordeel_groen(rij, typ)))
     # Zonder infrarood kan "tegenstrijdig" niet voorkomen, dus dat type laten we dan weg.
     typen = TYPEN if met_cir else {k: v for k, v in TYPEN.items() if k == 'mogelijk_verhard'}
     # G- in plaats van M-, zodat ID's niet botsen na samenvoegen met meldingen.geojson
@@ -808,6 +856,21 @@ def vergelijk(rij_oud, rij_nieuw, jaar_oud, jaar_nieuw):
         stijging[k] = ({x: float(np.median([rij_nieuw[i][f'{x}_aandeel'] - rij_oud[i][f'{x}_aandeel'] for i in ids]))
                         for x in INDEXEN} if len(ids) >= MIN_KLASSE else dict(alle))
 
+    # OpenCV (alleen met --opencv, ronde 3): dezelfde seizoenscorrectie als bij
+    # ExG en NDVI, zodat het OpenCV-oordeel met dezelfde drempel werkt. Alleen
+    # bruikbare vlakken met een OpenCV-waarde in beide jaren tellen mee.
+    # Telt niet mee voor de meldingen.
+    ocv_stijging, ocv_alle = None, None
+    if rij_nieuw and 'ocv_aandeel' in rij_nieuw[0]:
+        ocv_ok = [i for i in bruikbaar
+                  if rij_oud[i].get('ocv_aandeel') is not None and rij_nieuw[i].get('ocv_aandeel') is not None]
+        verschil = {i: rij_nieuw[i]['ocv_aandeel'] - rij_oud[i]['ocv_aandeel'] for i in ocv_ok}
+        ocv_alle = float(np.median(list(verschil.values()))) if verschil else 0.0
+        ocv_klasse = collections.defaultdict(list)
+        for i in ocv_ok:
+            ocv_klasse[rij_nieuw[i]['klasse']].append(verschil[i])
+        ocv_stijging = {k: float(np.median(v)) if len(v) >= MIN_KLASSE else ocv_alle for k, v in ocv_klasse.items()}
+
     # Nu per vlak een rij maken met alle getallen van beide jaren, het verschil,
     # de verwachting en de afwijking.
     rijen = []
@@ -846,6 +909,17 @@ def vergelijk(rij_oud, rij_nieuw, jaar_oud, jaar_nieuw):
         # (voor beide jaren hetzelfde, want het filter kijkt naar beide jaren).
         if 'ocv_schaduw' in n:
             rij['ocv_schaduw_weggelaten'] = n['ocv_schaduw']
+        # OpenCV-verwachting en -afwijking (ronde 3), achteraan in de rij.
+        if ocv_stijging is not None:
+            a, b = o.get('ocv_aandeel'), n.get('ocv_aandeel')
+            if i in ok and a is not None and b is not None:
+                s = ocv_stijging.get(n['klasse'], ocv_alle)
+                verwacht = float(np.clip(a + s, 0, 1))
+                rij['ocv_stijging_klasse'] = s
+                rij[f'ocv_aandeel_verwacht_{jaar_nieuw}'] = verwacht
+                rij['ocv_afwijking'] = b - verwacht
+            else:
+                rij['ocv_stijging_klasse'] = rij[f'ocv_aandeel_verwacht_{jaar_nieuw}'] = rij['ocv_afwijking'] = None
         rijen.append(rij)
     return rijen, stijging
 
@@ -953,7 +1027,8 @@ def maak_meldingen_verschil(bron_pad, rijen, infos, jaar_oud, jaar_nieuw, prefix
         typ = beoordeel_verschil(rij)
         if typ:
             meldingen.append((typ, f, toelichting_verschil(rij, jaar_oud, jaar_nieuw, f['properties']),
-                              rij['oppervlakte_m2'], *zeef_verschil(rij, typ)))
+                              rij['oppervlakte_m2'], *zeef_verschil(rij, typ),
+                              *ocv_oordeel_verschil(rij, typ, jaar_oud, jaar_nieuw)))
     # Een waarschuwingstekst voor het hele bestand, met het seizoen erin.
     if (jaar_oud, jaar_nieuw) == OORSPRONKELIJK_PAAR:
         let_op = (f'Een melding is een signaal en geen vastgestelde fout. De luchtfoto\'s van {jaar_oud} '

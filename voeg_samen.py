@@ -255,6 +255,22 @@ def voeg_samen(paden, zonder_typen=(), vervang=None, drempels=None, info_telt_me
                                '(tenzij info_telt_mee) en de score van zijn BGT-vlak minstens het minimum is. '
                                'De score is de som van de gewichten (per ernst) van alle signalen op dat vlak '
                                'die de meldingsdrempels halen, over alle samengevoegde bestanden.'}
+    # Ronde 3: OpenCV-oordeel per soort, apart voor meldingen en voor alle signalen.
+    # Alleen informatie; het verandert niets aan telt_als_melding.
+    oordeel = {'meldingen': collections.defaultdict(collections.Counter), 'signalen': collections.defaultdict(collections.Counter)}
+    for f in features:
+        p = f['properties']
+        o = p.get('opencv_oordeel', 'onbekend')
+        oordeel['signalen'][p['type']][o] += 1
+        if p['telt_als_melding']:
+            oordeel['meldingen'][p['type']][o] += 1
+    meta['opencv_oordeel'] = {
+        'meldingen': {t: dict(c) for t, c in oordeel['meldingen'].items()},
+        'signalen': {t: dict(c) for t, c in oordeel['signalen'].items()},
+        'uitleg': 'OpenCV is extra informatie (beta) en telt niet mee voor de meldingen. "bevestigd": OpenCV ziet '
+                  'dezelfde richting als ExG en NDVI, met dezelfde drempels; "oneens": niet; "geen waarde": geen '
+                  'OpenCV-waarde. Bij groensignaal tegenstrijdig: met welke index OpenCV het eens is.',
+    }
     meta['samengevoegd_uit'] = bronnen
     if vervang:
         meta['vervangen_typen'] = {t: {'nieuw': vervang[t], 'oorspronkelijk_per_bron': oorspronkelijk[t]}

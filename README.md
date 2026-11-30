@@ -177,6 +177,30 @@ Zo geeft één los laag-signaal geen melding, maar één midden- of hoog-signaal
 
 **OpenCV-laag in het dashboard.** `maak_opencv_laag.py` (stap in `bouw_dashboard.py`) zet de OpenCV-kolommen van `data/groensignaal_2024_2026.csv` om naar `dashboard/opencv_vlakken.json`, want het dashboard leest geen CSV's. Het jaarpaar staat in `drempels.json` (`opencv.kaart_jaren`, standaard 2024–2026, gelijk aan de X-meldingen). In het dashboard staat onder **Kaartlagen** het vinkje **"Groen volgens OpenCV (beta)"** (standaard uit). Het kleurt elk BGT-vlak op de verandering van het aandeel OpenCV-groen: **afname** (bruin) of **toename** (blauwgroen) bij minstens 10 procentpunt (`opencv.kaart_verandering`), anders **gelijk** (grijs). Vlakken zonder OpenCV-waarde (19, die helemaal in de schaduw liggen) zijn alleen gestippeld omlijnd. Op de werkset: 133 afname, 345 gelijk, 327 toename. Het detailpaneel van een signaal en de pop-up van een BGT-vlak tonen het OpenCV-groen in beide jaren, de verandering, en ter vergelijking ExG en NDVI; zonder waarde staat er "geen OpenCV-waarde" (niet 0). **OpenCV is extra informatie (beta) en telt niet mee voor de meldingen.** Ontbreekt `opencv_vlakken.json` (bijvoorbeeld na `--zonder-opencv`), dan werkt het dashboard gewoon, zonder deze laag.
 
+### OpenCV-oordeel per signaal (ronde 3)
+
+Elk signaal van de soorten mogelijk verhard of kaal, groen afgenomen, groen toegenomen en groensignaal tegenstrijdig heeft een veld `opencv_oordeel` (met uitleg in `opencv_reden`). OpenCV gebruikt daarbij dezelfde drempels uit `drempels.json` als ExG en NDVI, namelijk de signaaldrempels waarmee het signaal is ontstaan:
+- **mogelijk verhard:** "bevestigd" als ook OpenCV minder dan `LAAG_AANDEEL` (20%) groen ziet, anders "oneens";
+- **groen afgenomen/toegenomen:** "bevestigd" als ook OpenCV minstens `VERANDERING_DREMPEL` (40 procentpunt) dezelfde kant op afwijkt van het verwachte aandeel. Voor OpenCV wordt dezelfde correctie per soort groen gebruikt als voor ExG en NDVI, anders zou OpenCV vooral het seizoen meten;
+- **groensignaal tegenstrijdig:** "eens met ExG", "eens met NDVI" of "geen van beide";
+- "geen waarde" als er geen OpenCV-waarde is (vlak helemaal in de schaduw, of gebouwd zonder OpenCV). Alle andere soorten krijgen "n.v.t.".
+
+In het dashboard staat het oordeel in het detailpaneel, en er is een vinkje **"Alleen meldingen die OpenCV bevestigt (beta)"**, standaard uit. `telt_als_melding` verandert hier niet door: er blijven 24 meldingen (353 signalen).
+
+| Soort (meldingen) | Bevestigd | Oneens | Geen waarde | n.v.t. |
+| --- | --- | --- | --- | --- |
+| Mogelijk verhard of kaal (11) | 11 | 0 | 0 | |
+| Groen afgenomen (12) | 5 | 7 | 0 | |
+| Plus-kenmerk onbekend (1) | | | | 1 |
+| **Totaal (24)** | **16** | **7** | **0** | **1** |
+
+X-0001 (doolhofhaag gesnoeid) is **bevestigd** (OpenCV −50 procentpunt t.o.v. verwacht). X-0008 (terrein heringericht) is **oneens** (OpenCV −21 procentpunt). Dat is opvallend, omdat X-0008 bij nakijken een echte verandering bleek. Beide tellen niet mee in de eindtoets, omdat ze gebruikt zijn om `VERANDERING_DREMPEL` te kiezen.
+
+**Waarom geen "2 van 3"?** We laten OpenCV niet meestemmen, waarbij een melding zou komen als twee van de drie methoden het eens zijn. Daar zijn drie redenen voor:
+1. OpenCV (HSV) en ExG kijken allebei naar de kleur op dezelfde RGB-foto. Ze zijn dus niet onafhankelijk. Bij "2 van 3" zou een kleurprobleem in de foto (schaduw, kleurbalans, bloesem) twee keer meetellen en de infraroodmeting (NDVI) kunnen overstemmen.
+2. OpenCV is nog niet gevalideerd op deze PDOK-foto's. De HSV-grenzen en de schaduwgrens komen uit de DMG-foto's.
+3. De meldingen en hun ID's zijn in ronde 1 vastgesteld en dienen als basis voor de beoordelingen en de eindtoets. Daarom is OpenCV een extra aanwijzing voor wie beoordeelt ("bevestigd" of "oneens"), en geen stem die bepaalt of iets een melding is.
+
 ## De BGT-vlakken op de kaart
 
 Onder **Kaartlagen** (tabblad Filters) staan alle 824 BGT-vlakken van het testgebied, gekleurd per soort groen. De soort is het aanvullende kenmerk `plus_fysiek_voorkomen`:
