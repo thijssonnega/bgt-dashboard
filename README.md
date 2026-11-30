@@ -6,7 +6,7 @@ Eerste werkende prototype voor Team 7, Gemeente IJsselstein. Het doet drie dinge
 2. **Karteren**: `dashboard/index.html` toont op een kaart met de PDOK-luchtfoto eronder alle 824 BGT-vlakken van het testgebied, gekleurd per soort groen, met de meldingen erbovenop.
 3. **Beoordelen**: een medewerker (of jullie zelf) markeert elke melding als terecht, onterecht of onzeker. Dat levert de testset van beoordeelde locaties op die jullie Data Mining Goals vragen.
 
-Een melding is een **signaal**, geen vastgestelde fout. Sinds ronde 1 (26-11-2026) is er onderscheid tussen **signalen** (alles wat de controles vinden, 353) en **meldingen** (de signalen die echt meetellen, 24). Zie [Signalen en meldingen](#signalen-en-meldingen-ronde-1) hieronder en [CHANGELOG.md](CHANGELOG.md) voor wat er per ronde is veranderd. Alle drempels staan in `drempels.json`.
+Een melding is een **signaal**, geen vastgestelde fout. Sinds ronde 1 (26-11-2026) is er onderscheid tussen **signalen** (alles wat de controles vinden, 353) en **meldingen** (de signalen die echt meetellen, 11). Sinds ronde 4 (30-11-2026) is een melding: **de BGT zegt dat een vlak groen is, maar op de luchtfoto is het niet groen** (verhard of kaal). Zie [Signalen en meldingen](#signalen-en-meldingen-ronde-1) hieronder en [CHANGELOG.md](CHANGELOG.md) voor wat er per ronde is veranderd. Alle drempels staan in `drempels.json`.
 
 ## Snel opnieuw bouwen
 
@@ -82,6 +82,13 @@ Een object kan meerdere meldingen hebben (bijvoorbeeld randobject en plus onbeke
 
 Feedback van de gemeente (26-11-2026): het dashboard gaf te snel een melding. Daarom wordt nu onderscheid gemaakt tussen **signalen** en **meldingen**. Zie ook [CHANGELOG.md](CHANGELOG.md).
 
+### Wat is een melding? BGT zegt groen, foto zegt niet groen (ronde 4)
+
+Handmatige beoordeling (30-11-2026) liet zien dat de 12 meldingen "groen afgenomen" geen echte BGT-mutaties zijn. Het ging om snoei, seizoen en schaduw: het vlak is nog steeds groen. We zoeken alleen vlakken die **in de BGT groen zijn, maar op de luchtfoto niet meer groen** (verhard of kaal). Daarom:
+- **Mogelijk verhard of kaal** is de enige groenmelding. Het telt alleen als het vlak in de BGT groen is: een begroeid terreindeel met status "bestaand" en een `fysiek_voorkomen` uit `mogelijk_verhard.bgt_groen_klassen` in `drempels.json`. Als groen tellen: groenvoorziening, grasland agrarisch, grasland overig, loofbos, gemengd bos, naaldbos, heide, struiken, houtwal, moeras, rietland, kwelder, fruitteelt en boomteelt. Niet als groen: bouwland (mag kaal zijn na ploegen of oogst) en duin (vaak kaal zand). De werkset bevat alleen begroeide terreindelen en alle 824 zijn groen (groenvoorziening 808, grasland agrarisch 15, grasland overig 1). Op deze werkset filtert dit dus niets weg; het is er voor latere werksets. Een signaal op een niet-groen vlak blijft in het bestand (ID gelijk), maar haalt de meldingszeef niet.
+- **Groen afgenomen** heeft ernst **info**: het blijft een signaal om te beoordelen, maar telt niet meer als melding.
+- **Eerder groen** (veld `eerder_groen`, alleen informatie): was het vlak in 2024 (`mogelijk_verhard.eerder_jaar`) nog groen volgens ExG én NDVI? "ja" als beide minstens `HOOG_AANDEEL` (50%) groen zien, "nee" als beide onder `LAAG_AANDEEL` (20%) liggen, anders "onduidelijk". Dit telt niet mee voor de melding. Bij 8 van de 11 meldingen was het vlak in 2024 ook al niet groen, bij 1 wel (G-0020), en bij 2 is het onduidelijk.
+
 ### Voor wie het project overneemt: signaal of melding?
 
 Elk script zeeft twee keer. De **signaalzeef** is ruim (de oorspronkelijke drempels). Alles wat erdoor komt, staat in de meldingsbestanden en krijgt een vast ID (M-, G-, V-, W-, X-, Y-). De **meldingszeef** is streng en bepaalt welke signalen als melding meetellen (`telt_als_melding`). Er wordt dus niets weggegooid: een signaal dat niet meetelt, blijft in het bestand en blijft te beoordelen, en de ID's (en daarmee bestaande beoordelingen in de browser) blijven gelijk. **Pas alleen het deel "melding" in `drempels.json` aan als je meer of minder meldingen wilt.** Het deel "signaal" aanpassen verandert welke signalen er zijn en daarmee de ID's.
@@ -98,10 +105,12 @@ Alle drempels staan in `drempels.json`, met de onderbouwing erbij. Per keer over
 | `HOOG_AANDEEL` | 0,50 | 0,50 | Duidelijk groen volgens één index. |
 | `MIN_PIXELS` | 16 (1 m²) | **64 (4 m²)** | Bij kleine vlakken is een groot deel van de pixels randpixel (dak, stoep). Waarom precies 64: navragen. |
 | `MIN_DEKKING` | 0,80 | 0,80 | Onder 80% van het vlak op de foto geen oordeel (randobjecten). |
-| `VERANDERING_DREMPEL` | 0,40 | 0,40 | Zie hieronder. |
+| `VERANDERING_DREMPEL` | 0,40 | 0,40 | Zie hieronder: de oorspronkelijke onderbouwing geldt niet meer. |
 | `EXG_DREMPEL`, `NDVI_DREMPEL`, `MIN_KLASSE` | 0,07 / 0,25 / 10 | – | Alleen signaal: deze bepalen hoe het groen wordt gemeten, niet of iets een melding is. |
 
-**`VERANDERING_DREMPEL` blijft 0,40.** Bij 0,50 vielen twee nagekeken echte veranderingen weg: X-0001 (doolhofhaag gesnoeid) en X-0008 (terrein heringericht). Dit berust op een klein aantal nagekeken meldingen en moet opnieuw bekeken worden als er beoordelingen uit het dashboard zijn. **X-0001 en X-0008 tellen niet mee in de eindtoets**, omdat ze gebruikt zijn om de drempel te kiezen.
+**`VERANDERING_DREMPEL` = 0,40: de onderbouwing geldt niet meer.** In ronde 1 is 0,40 gehouden in plaats van 0,50, omdat bij 0,50 X-0001 (doolhofhaag gesnoeid) en X-0008 (terrein heringericht) wegvielen. Dat argument geldt sinds ronde 4 niet meer. X-0001 is nagekeken en is **geen BGT-mutatie**: het vlak is nog steeds groen, alleen gesnoeid. Bovendien telt groen afgenomen niet meer als melding (ernst info). De waarde 0,40 is niet aangepast. Hij bepaalt alleen nog welke signalen groen afgenomen/toegenomen er zijn (en daarmee hun ID's), niet of iets een melding is. **X-0001 en X-0008 tellen niet mee in de eindtoets**, omdat ze gebruikt zijn om de drempel te kiezen.
+
+**X-0008** (terrein heringericht) is na ronde 4 **geen melding meer**. Het blijft een signaal groen afgenomen (ernst info). Op hetzelfde vlak ligt verder alleen M-0156 (randobject, info), geen signaal mogelijk verhard. Het komt dus onder geen enkele soort als melding terug.
 
 ### De score per BGT-vlak (regel B)
 
@@ -109,64 +118,53 @@ Alle drempels staan in `drempels.json`, met de onderbouwing erbij. Per keer over
 2. `voeg_samen.py` telt per BGT-vlak (lokaal_id) de gewichten op van alle signalen die de meldingsdrempels halen, **over alle samengevoegde bestanden samen**: hoog 3, midden 2, laag 1, info 0. Dat is `score_vlak`.
 3. Een signaal telt als melding (`telt_als_melding`) als het zelf de meldingsdrempels haalt, het geen info is, en de score van zijn vlak **minstens 2** is.
 
-Zo geeft één los laag-signaal geen melding, maar één midden- of hoog-signaal wel, en twee laag-signalen op hetzelfde vlak ook. Voorbeeld: M-0005 (plus-kenmerk onbekend, laag, 1) telt mee omdat X-0001 (groen afgenomen, midden, 2) op hetzelfde vlak ligt: score 3. In `reden_melding` staat bij elk signaal waarom het wel of niet meetelt.
+Zo geeft één los laag-signaal geen melding, maar één midden- of hoog-signaal wel, en twee laag-signalen op hetzelfde vlak ook. Voorbeeld: M-0005 (plus-kenmerk onbekend, laag, 1) telde in ronde 1–3 mee, omdat X-0001 (groen afgenomen, toen midden, 2) op hetzelfde vlak lag: score 3. Sinds groen afgenomen info is (gewicht 0), is de score van dat vlak 1 en telt M-0005 niet meer. In `reden_melding` staat bij elk signaal waarom het wel of niet meetelt.
 
-- **Groen afgenomen** heeft sinds ronde 1 ernst **midden** (was laag), zodat een afname op zichzelf de score van 2 haalt.
+- **Groen afgenomen** heeft sinds ronde 4 ernst **info** (ronde 1–3: midden, daarvoor laag). Het telt dus niet meer als melding en draagt niet meer bij aan de score van een vlak.
 - **Info telt standaard niet mee** (randobject, open ruimte, groensignaal tegenstrijdig, groen toegenomen). Met `--info-telt-mee` (bij `voeg_samen.py` of `bouw_dashboard.py`) tellen ze wel mee als hun vlak de minimale score haalt.
 - **Groen toegenomen (info) telt niet als melding, maar blijft als signaal te beoordelen**, zodat beide richtingen van DM-02 (afname én toename) toetsbaar blijven.
 - Gewichten, minimum en info staan in `drempels.json` onder "score" (bijv. `--drempel score.gewichten.laag=2`).
 
-### Aantallen per soort (`meldingen_alle_v3.geojson`, met en zonder OpenCV gelijk)
+### Aantallen per soort (`meldingen_alle_v3.geojson`, ronde 4)
 
-| Soort | Ernst | Meldingen | Signalen |
-| --- | --- | --- | --- |
-| Ongeldige geometrie, overlap, dubbele geometrie, dubbel lokaal_id, leeg basisveld, waarde buiten domein | hoog | 0 | 0 |
-| Plus-kenmerk onbekend | laag | 1 | 42 |
-| Klein vlak | laag | 0 | 67 |
-| Randobject | info | 0 | 86 |
-| Ingesloten open ruimte | info | 0 | 34 |
-| Mogelijk verhard of kaal | midden | 11 | 36 |
-| Groensignaal tegenstrijdig | info | 0 | 50 |
-| Groen afgenomen | midden | 12 | 13 |
-| Groen toegenomen | info | 0 | 25 |
-| **Totaal** | | **24** | **353** |
+Met en zonder OpenCV gelijk. Met het vinkje "Alleen meldingen die OpenCV bevestigt" blijven het er ook 11: OpenCV bevestigt alle 11.
 
-- Klein vlak: 2 signalen zijn kleiner dan 2 m², maar hun vlak haalt geen score 2 (laag = 1).
-- Groen afgenomen: X-0011 valt af, omdat het vlak 51 pixels heeft (minder dan 64).
-- Op een bewust kapotte kopie van de data (ongeldige vorm, overlap, dubbele vorm, dubbel lokaal_id, leeg veld, ongeldige waarde) slaan alle zes hoog-controles nog aan en tellen ze als melding (getest op 30-11-2026).
-
-### De 24 meldingen
-
-| ID | Type | Vlak (lokaal_id) | Soort groen | Score vlak | Korte reden |
+| Soort | Ernst | Meldingen | Met OpenCV-filter | Signalen | Ronde 1–3 (meldingen) |
 | --- | --- | --- | --- | --- | --- |
-| G-0007 | Mogelijk verhard of kaal | `G0353.3aa107110e0d431eada657b84fd84886` | gras- en kruidachtigen | 2 | Groene pixels ExG 3%, NDVI 3% (100 px) |
-| G-0011 | Mogelijk verhard of kaal | `G0353.506926f3c6644b04ac1eb46e54d0f2b8` | heesters | 2 | Groene pixels ExG 2%, NDVI 3% (183 px) |
-| G-0013 | Mogelijk verhard of kaal | `G0353.713a4961d58849f0841120b7443b4027` | gras- en kruidachtigen | 2 | Groene pixels ExG 0%, NDVI 0% (416 px) |
-| G-0015 | Mogelijk verhard of kaal | `G0353.753ab362edd14adfae211e0ec3eda913` | heesters | 2 | Groene pixels ExG 0%, NDVI 2% (200 px) |
-| G-0020 | Mogelijk verhard of kaal | `G0353.88483ce2874349f287309e5cff69155f` | heesters | 4 | Groene pixels ExG 0%, NDVI 2% (777 px); zelfde vlak als X-0007 |
-| G-0023 | Mogelijk verhard of kaal | `G0353.cd94b41278e0477b95b9e94d1ec3d9f7` | heesters | 4 | Groene pixels ExG 4%, NDVI 9% (179 px); zelfde vlak als X-0009 |
-| G-0027 | Mogelijk verhard of kaal | `G0353.d99f3956b9be4368b1f80e70326e40e9` | heesters | 2 | Groene pixels ExG 0%, NDVI 0% (69 px) |
-| G-0030 | Mogelijk verhard of kaal | `G0353.dfde5eda851b40e89b952d242f36a9ed` | gras- en kruidachtigen | 2 | Groene pixels ExG 0%, NDVI 0% (113 px) |
-| G-0031 | Mogelijk verhard of kaal | `G0353.e0b49cb03e5d4485af0814ef03c7199b` | gras- en kruidachtigen | 2 | Groene pixels ExG 0%, NDVI 0% (85 px) |
-| G-0033 | Mogelijk verhard of kaal | `G0353.e81ec60fb2ae4ace87260f124fbc0182` | bosplantsoen | 2 | Groene pixels ExG 0%, NDVI 1% (552 px) |
-| G-0034 | Mogelijk verhard of kaal | `G0353.ee0021471a8e4a5d9b71e6508cebbc8d` | heesters | 2 | Groene pixels ExG 0%, NDVI 0% (362 px) |
-| M-0005 | Plus-kenmerk onbekend | `G0344.f2502ae5d091489585d14f05b95a6443` | plus onbekend | 3 | Plus-kenmerk leeg; telt mee door X-0001 op hetzelfde vlak (score 1 + 2) |
-| X-0001 | Groen afgenomen | `G0344.f2502ae5d091489585d14f05b95a6443` | plus onbekend | 3 | 2024→2026: afwijking ExG -41 pp, NDVI -68 pp; zelfde vlak als M-0005; gebruikt voor de drempelkeuze, niet in de eindtoets |
-| X-0002 | Groen afgenomen | `G0353.18b0b347f33748c5b6c23b99313337d7` | heesters | 2 | 2024→2026: afwijking ExG -54 pp, NDVI -80 pp |
-| X-0003 | Groen afgenomen | `G0353.1cc834b8944c4a4e859336fb1a80f594` | gras- en kruidachtigen | 2 | 2024→2026: afwijking ExG -68 pp, NDVI -67 pp |
-| X-0004 | Groen afgenomen | `G0353.1ff4bcfff2b54cb683e029e1f40fc3f6` | gras- en kruidachtigen | 2 | 2024→2026: afwijking ExG -41 pp, NDVI -51 pp |
-| X-0005 | Groen afgenomen | `G0353.532babf7dbde48089d5bf67cfa6bb0c5` | heesters | 2 | 2024→2026: afwijking ExG -59 pp, NDVI -97 pp |
-| X-0006 | Groen afgenomen | `G0353.685ed203a0d44bb095a6279786c38402` | heesters | 2 | 2024→2026: afwijking ExG -71 pp, NDVI -71 pp |
-| X-0007 | Groen afgenomen | `G0353.88483ce2874349f287309e5cff69155f` | heesters | 4 | 2024→2026: afwijking ExG -100 pp, NDVI -88 pp; zelfde vlak als G-0020 |
-| X-0008 | Groen afgenomen | `G0353.9120a10b2cbb44ef9a07b9acaed2c3da` | heesters | 2 | 2024→2026: afwijking ExG -40 pp, NDVI -53 pp; gebruikt voor de drempelkeuze, niet in de eindtoets |
-| X-0009 | Groen afgenomen | `G0353.cd94b41278e0477b95b9e94d1ec3d9f7` | heesters | 4 | 2024→2026: afwijking ExG -47 pp, NDVI -57 pp; zelfde vlak als G-0023 |
-| X-0010 | Groen afgenomen | `G0353.d4b3a8d478944324902ca57203a2a914` | heesters | 2 | 2024→2026: afwijking ExG -51 pp, NDVI -64 pp |
-| X-0012 | Groen afgenomen | `G0353.ebe43ca49d3f46f7a410ad2fc3cd062f` | gras- en kruidachtigen | 2 | 2024→2026: afwijking ExG -82 pp, NDVI -67 pp |
-| X-0013 | Groen afgenomen | `G0353.f5609bf68936417696661a4592f56a46` | bosplantsoen | 2 | 2024→2026: afwijking ExG -41 pp, NDVI -83 pp |
+| Ongeldige geometrie, overlap, dubbele geometrie, dubbel lokaal_id, leeg basisveld, waarde buiten domein | hoog | 0 | 0 | 0 | 0 |
+| Plus-kenmerk onbekend | laag | 0 | 0 | 42 | 1 |
+| Klein vlak | laag | 0 | 0 | 67 | 0 |
+| Randobject | info | 0 | 0 | 86 | 0 |
+| Ingesloten open ruimte | info | 0 | 0 | 34 | 0 |
+| Mogelijk verhard of kaal | midden | **11** | 11 | 36 | 11 |
+| Groensignaal tegenstrijdig | info | 0 | 0 | 50 | 0 |
+| Groen afgenomen | info (was midden) | 0 | 0 | 13 | 12 |
+| Groen toegenomen | info | 0 | 0 | 25 | 0 |
+| **Totaal** | | **11** | **11** | **353** | **24** |
+
+- Plus-kenmerk onbekend: M-0005 telde mee via X-0001 op hetzelfde vlak. Nu groen afgenomen info is, is de score van dat vlak 1.
+- Klein vlak: 2 signalen zijn kleiner dan 2 m², maar hun vlak haalt geen score 2 (laag = 1).
+- Op een bewust kapotte kopie van de data (ongeldige vorm, overlap, dubbele vorm, dubbel lokaal_id, leeg veld, ongeldige waarde) slaan alle zes hoog-controles aan en tellen ze als melding (getest op 30-11-2026; ronde 4 verandert daar niets aan).
+
+### De 11 meldingen
+
+| ID | Soort | Vlak (lokaal_id) | BGT-klasse (fysiek_voorkomen / plus) | OpenCV-oordeel | Eerder groen (2024) | Korte reden |
+| --- | --- | --- | --- | --- | --- | --- |
+| G-0007 | Mogelijk verhard of kaal | `G0353.3aa107110e0d431eada657b84fd84886` | groenvoorziening / gras- en kruidachtigen | bevestigd | onduidelijk (ExG 41%, NDVI 0%) | 2026: groene pixels ExG 3%, NDVI 3%, OpenCV 14% (100 px) |
+| G-0011 | Mogelijk verhard of kaal | `G0353.506926f3c6644b04ac1eb46e54d0f2b8` | groenvoorziening / heesters | bevestigd | nee (ExG 3%, NDVI 0%) | 2026: groene pixels ExG 2%, NDVI 3%, OpenCV 3% (183 px) |
+| G-0013 | Mogelijk verhard of kaal | `G0353.713a4961d58849f0841120b7443b4027` | groenvoorziening / gras- en kruidachtigen | bevestigd | nee (ExG 0%, NDVI 0%) | 2026: groene pixels ExG 0%, NDVI 0%, OpenCV 0% (416 px) |
+| G-0015 | Mogelijk verhard of kaal | `G0353.753ab362edd14adfae211e0ec3eda913` | groenvoorziening / heesters | bevestigd | nee (ExG 0%, NDVI 0%) | 2026: groene pixels ExG 0%, NDVI 2%, OpenCV 0% (200 px) |
+| G-0020 | Mogelijk verhard of kaal | `G0353.88483ce2874349f287309e5cff69155f` | groenvoorziening / heesters | bevestigd | ja (ExG 83%, NDVI 79%) | 2026: groene pixels ExG 0%, NDVI 2%, OpenCV 0% (777 px) |
+| G-0023 | Mogelijk verhard of kaal | `G0353.cd94b41278e0477b95b9e94d1ec3d9f7` | groenvoorziening / heesters | bevestigd | onduidelijk (ExG 34%, NDVI 55%) | 2026: groene pixels ExG 4%, NDVI 9%, OpenCV 4% (179 px) |
+| G-0027 | Mogelijk verhard of kaal | `G0353.d99f3956b9be4368b1f80e70326e40e9` | groenvoorziening / heesters | bevestigd | nee (ExG 0%, NDVI 0%) | 2026: groene pixels ExG 0%, NDVI 0%, OpenCV 0% (69 px) |
+| G-0030 | Mogelijk verhard of kaal | `G0353.dfde5eda851b40e89b952d242f36a9ed` | groenvoorziening / gras- en kruidachtigen | bevestigd | nee (ExG 0%, NDVI 0%) | 2026: groene pixels ExG 0%, NDVI 0%, OpenCV 0% (113 px) |
+| G-0031 | Mogelijk verhard of kaal | `G0353.e0b49cb03e5d4485af0814ef03c7199b` | groenvoorziening / gras- en kruidachtigen | bevestigd | nee (ExG 0%, NDVI 0%) | 2026: groene pixels ExG 0%, NDVI 0%, OpenCV 0% (85 px) |
+| G-0033 | Mogelijk verhard of kaal | `G0353.e81ec60fb2ae4ace87260f124fbc0182` | groenvoorziening / bosplantsoen | bevestigd | nee (ExG 8%, NDVI 2%) | 2026: groene pixels ExG 0%, NDVI 1%, OpenCV 1% (552 px) |
+| G-0034 | Mogelijk verhard of kaal | `G0353.ee0021471a8e4a5d9b71e6508cebbc8d` | groenvoorziening / heesters | bevestigd | nee (ExG 0%, NDVI 0%) | 2026: groene pixels ExG 0%, NDVI 0%, OpenCV 0% (362 px) |
 
 ### In het dashboard
 
-- Standaard zie je alleen de 24 meldingen. Met het vinkje **"Ook signalen tonen die niet als melding tellen"** (tabblad Filters) zie je alle 353 signalen; die zijn dan dun en gestippeld getekend.
+- Standaard zie je alleen de 11 meldingen. Met het vinkje **"Ook signalen tonen die niet als melding tellen"** (tabblad Filters) zie je alle 353 signalen; die zijn dan dun en gestippeld getekend.
 - Per soort staat **"meldingen (signalen)"**, bijvoorbeeld "11 (36)".
 - In het detailpaneel staat of het signaal **meetelt**, **waarom**, en de **score van het vlak**.
 - Oudere bestanden zonder `telt_als_melding` werken nog: dan telt alles als melding.
@@ -185,7 +183,7 @@ Elk signaal van de soorten mogelijk verhard of kaal, groen afgenomen, groen toeg
 - **groensignaal tegenstrijdig:** "eens met ExG", "eens met NDVI" of "geen van beide";
 - "geen waarde" als er geen OpenCV-waarde is (vlak helemaal in de schaduw, of gebouwd zonder OpenCV). Alle andere soorten krijgen "n.v.t.".
 
-In het dashboard staat het oordeel in het detailpaneel, en er is een vinkje **"Alleen meldingen die OpenCV bevestigt (beta)"**, standaard uit. `telt_als_melding` verandert hier niet door: er blijven 24 meldingen (353 signalen).
+In het dashboard staat het oordeel in het detailpaneel, en er is een vinkje **"Alleen meldingen die OpenCV bevestigt (beta)"**, standaard uit. `telt_als_melding` verandert hier niet door. De tabel hieronder is de stand van ronde 3 (24 meldingen); sinds ronde 4 zijn er 11 meldingen, allemaal mogelijk verhard en alle 11 door OpenCV bevestigd.
 
 | Soort (meldingen) | Bevestigd | Oneens | Geen waarde | n.v.t. |
 | --- | --- | --- | --- | --- |
@@ -228,7 +226,7 @@ Dat zijn 808 groenvoorzieningen en 16 graslandvlakken, samen 824. Elke soort kun
 
 ## Formaat van meldingen.geojson
 
-Elke feature heeft deze properties: `id`, `type`, `ernst`, `toelichting`, `lokaal_id`, `bronhouder`, `fysiek_voorkomen`, `plus_fysiek_voorkomen`, `registratiejaar`, `oppervlakte_m2`, en sinds ronde 1 `haalt_meldingsdrempels` en `reden_drempels`. In de samengevoegde bestanden (uit `voeg_samen.py`) komen daar `score_vlak`, `telt_als_melding` en `reden_melding` bij, en in de metadata `meldingen_per_type` en `score`. Bovenaan staat `metadata` met onder andere het bronbestand, de SHA-256 ervan, de drempels en per soort een label, ernst en uitleg.
+Elke feature heeft deze properties: `id`, `type`, `ernst`, `toelichting`, `lokaal_id`, `bronhouder`, `fysiek_voorkomen`, `plus_fysiek_voorkomen`, `registratiejaar`, `oppervlakte_m2`, en sinds ronde 1 `haalt_meldingsdrempels` en `reden_drempels`. Sinds ronde 3 `opencv_oordeel` (en bij groensignalen `opencv_reden`). Sinds ronde 4 hebben signalen mogelijk verhard ook `bgt_groen` (is het vlak groen in de BGT?) en `eerder_groen`, `eerder_groen_jaar` en `eerder_groen_reden` (alleen informatie). In de samengevoegde bestanden (uit `voeg_samen.py`) komen daar `score_vlak`, `telt_als_melding` en `reden_melding` bij, en in de metadata `meldingen_per_type` en `score`. Bovenaan staat `metadata` met onder andere het bronbestand, de SHA-256 ervan, de drempels en per soort een label, ernst en uitleg.
 
 ## Volgende stap: groensignaal toevoegen
 
@@ -370,7 +368,7 @@ Het afkappen zorgt ervoor dat een vlak dat in beide jaren al groen was (bijvoorb
 
 | Type | Ernst | Wanneer |
 | --- | --- | --- |
-| `groen_afgenomen` (Groen afgenomen (experimenteel, seizoensgevoelig)) | midden (tot ronde 1: laag) | Afwijking ≤ −0,40 bij ExG én NDVI. In de uitleg staat dat de jaren verschillend in blad zijn opgenomen. |
+| `groen_afgenomen` (Groen afgenomen (experimenteel, seizoensgevoelig)) | info (ronde 1–3: midden, daarvoor laag) | Afwijking ≤ −0,40 bij ExG én NDVI. In de uitleg staat dat de jaren verschillend in blad zijn opgenomen. |
 | `groen_toegenomen` (Groen toegenomen) | info | Afwijking ≥ +0,40 bij ExG én NDVI |
 
 **Drempel `VERANDERING_DREMPEL` = 0,40.** De robuuste spreiding (1,4826 × MAD) van de afwijking is 0,33 voor ExG en 0,28 voor NDVI. 0,40 ligt boven één spreiding van beide, en beide indexen moeten dezelfde kant op wijzen. Gevoeligheid op deze werkset:

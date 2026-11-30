@@ -70,7 +70,17 @@
     },
     "VERANDERING_DREMPEL": {
       "waarde": 0.4,
-      "onderbouwing": "Gelijk aan het signaal. Niet verhoogd naar 0,50, omdat dan twee nagekeken echte veranderingen wegvielen: X-0001 (doolhofhaag gesnoeid) en X-0008 (terrein heringericht). Dit berust op een klein aantal nagekeken meldingen en moet opnieuw bekeken worden als er beoordelingen uit het dashboard zijn. X-0001 en X-0008 tellen niet mee in de eindtoets, omdat ze gebruikt zijn om deze drempel te kiezen."
+      "onderbouwing": "Gelijk aan het signaal. Oorspronkelijk (ronde 1) niet verhoogd naar 0,50, omdat dan X-0001 (doolhofhaag gesnoeid) en X-0008 (terrein heringericht) wegvielen. Die onderbouwing geldt sinds ronde 4 niet meer: X-0001 is nagekeken en is geen BGT-mutatie (het vlak is nog steeds groen), en groen afgenomen telt sinds ronde 4 niet meer als melding (ernst info). De waarde 0,40 is niet aangepast en bepaalt alleen nog welke signalen groen afgenomen/toegenomen er zijn. X-0001 en X-0008 blijven buiten de eindtoets."
+    }
+  },
+  "mogelijk_verhard": {
+    "bgt_groen_klassen": {
+      "waarde": ["groenvoorziening", "grasland agrarisch", "grasland overig", "loofbos", "gemengd bos", "naaldbos", "heide", "struiken", "houtwal", "moeras", "rietland", "kwelder", "fruitteelt", "boomteelt"],
+      "onderbouwing": "Ronde 4: 'mogelijk verhard of kaal' telt alleen als melding als het vlak in de BGT groen is: een begroeid terreindeel met status 'bestaand' en een fysiek_voorkomen uit deze lijst (BGT-catalogus 1.2, par. 9.8). Niet als groen geteld: 'bouwland' (mag kaal zijn na ploegen of oogst) en 'duin' (vaak kaal zand). Op de werkset zijn alle 824 vlakken groen (groenvoorziening 808, grasland agrarisch 15, grasland overig 1). Geen drempel, maar een klassenlijst."
+    },
+    "eerder_jaar": {
+      "waarde": 2024,
+      "onderbouwing": "Alleen informatie (veld eerder_groen): was het vlak in dit jaar nog groen volgens ExG én NDVI? 2024 is hetzelfde vergelijkingsjaar als de X-signalen in het dashboard; 2025 is bladloos opgenomen. Telt niet mee voor de melding."
     }
   },
   "score": {

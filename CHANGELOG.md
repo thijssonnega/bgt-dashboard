@@ -1,5 +1,27 @@
 # Wijzigingen
 
+## Ronde 4 (30-11-2026): BGT zegt groen, foto zegt niet groen
+
+**Handmatige beoordeling.** De 12 meldingen "groen afgenomen" bleken geen echte BGT-mutaties: het ging om snoei, seizoen en schaduw, en het vlak is nog steeds groen. X-0001 (doolhofhaag gesnoeid) is nagekeken en is geen BGT-mutatie. We zoeken alleen vlakken die in de BGT groen zijn, maar op de luchtfoto niet meer groen (verhard of kaal).
+
+**Wat is aangepast**
+- **Groen afgenomen** heeft ernst **info** (was midden). Het blijft een signaal (ID's gelijk), maar telt niet meer als melding en draagt niet meer bij aan de score van een vlak. Aangepast in `groensignaal.py` (`TYPEN_VERSCHIL`) en `typen_verschil_algemeen.json`.
+- **Mogelijk verhard of kaal** telt alleen als melding als het vlak in de BGT groen is: status "bestaand" en een `fysiek_voorkomen` uit `drempels.json` → `mogelijk_verhard.bgt_groen_klassen`. Groen: groenvoorziening, grasland agrarisch, grasland overig, loofbos, gemengd bos, naaldbos, heide, struiken, houtwal, moeras, rietland, kwelder, fruitteelt, boomteelt. Niet groen: bouwland, duin. Dit zit in de meldingszeef, niet in de signaalzeef, zodat ID's gelijk blijven. Op de werkset zijn alle 824 vlakken groen; dit filter haalt er nu dus niets uit.
+- **Nieuw informatieveld** bij mogelijk verhard: `eerder_groen` ("ja" / "nee" / "onduidelijk" / "geen waarde"), met `eerder_groen_jaar` (2024, `mogelijk_verhard.eerder_jaar`) en `eerder_groen_reden`. Was het vlak in 2024 groen volgens ExG én NDVI, met de bestaande drempels `HOOG_AANDEEL` en `LAAG_AANDEEL`? Telt niet mee voor de melding. Ook `bgt_groen` (ja/nee).
+- Dashboard: "Eerder groen (2024)" in het detailpaneel. Het OpenCV-oordeel en het OpenCV-vinkje zijn ongewijzigd.
+- `drempels.json`: de onderbouwing van `VERANDERING_DREMPEL` 0,40 vermeldt dat die niet meer geldt. De waarde is niet aangepast.
+- Er zijn geen drempels verschoven. Alle 353 signalen houden hun ID, type, lokaal_id, toelichting en geometrie (gecontroleerd tegen ronde 3). Alleen de ernst van de 65 groen-afgenomen-signalen in de bestanden is veranderd (midden → info).
+
+**Resultaat: 24 → 11 meldingen** (353 signalen). Alle 11 zijn mogelijk verhard of kaal. Met het filter "Alleen meldingen die OpenCV bevestigt" blijven het er ook 11. Weggevallen: 12 × groen afgenomen (nu info) en M-0005 (plus-kenmerk onbekend), dat alleen meetelde via X-0001 op hetzelfde vlak. Van de 11 was het vlak in 2024 bij 8 ook al niet groen, bij 1 wel (G-0020), en bij 2 is het onduidelijk.
+
+**X-0008** (terrein heringericht) is geen melding meer. Het blijft een signaal groen afgenomen (info), en op zijn vlak ligt geen signaal mogelijk verhard.
+
+**Open punten**
+- De onderbouwing van `VERANDERING_DREMPEL` (0,40) geldt niet meer. De waarde bepaalt nu alleen welke signalen groen afgenomen/toegenomen er zijn. Opnieuw kiezen of het type helemaal laten vallen, op basis van beoordelingen.
+- Een echte omvorming van groen naar verharding die al vóór 2024 bestond, wordt wel gevonden (8 van de 11 zijn al in 2024 niet groen). Een recente omvorming (zoals G-0020) wordt alleen gevonden als 2026 ook echt niet groen is.
+- De lijst met groene BGT-klassen (`bgt_groen_klassen`) laten bevestigen door de gemeente, vooral bouwland, duin, moeras en kwelder.
+- De 11 meldingen nog handmatig beoordelen in het dashboard.
+
 ## Ronde 3 (30-11-2026): OpenCV-oordeel per groensignaal (beta)
 
 **Wat is toegevoegd**
