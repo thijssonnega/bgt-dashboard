@@ -27,6 +27,7 @@
 #   python bouw_dashboard.py
 #   python bouw_dashboard.py --zonder-opencv
 #   python bouw_dashboard.py --drempel KLEIN_M2=3 --info-telt-mee
+#   python bouw_dashboard.py --ahn-versie AHN6   (AHN-informatie met een andere versie)
 # =============================================================================
 import argparse
 import json
@@ -81,6 +82,8 @@ def main():
                         help='zonder OpenCV-groenherkenning (de meldingen blijven hetzelfde)')
     parser.add_argument('--info-telt-mee', action='store_true',
                         help='laat ook signalen met ernst info als melding tellen')
+    parser.add_argument('--ahn-versie', default=None,
+                        help='AHN-versie voor de AHN-informatie, bijv. AHN6 (standaard die van download_ahn.py)')
     dr.voeg_argumenten_toe(parser)
     args = parser.parse_args()
 
@@ -92,7 +95,7 @@ def main():
 
     # AHN (proef, ronde 5) vóór het opzijzetten: download_ahn.py bepaalt het
     # gebied uit dashboard/meldingen_groen.geojson en hergebruikt bestaande bestanden.
-    draai('download_ahn.py')
+    draai('download_ahn.py', *(['--ahn-versie', args.ahn_versie] if args.ahn_versie else []))
     zet_opzij()
     draai('maak_meldingen.py', WERKSET, '--uitvoer', 'dashboard/meldingen.geojson', *drempel_opties)
     draai('groensignaal.py', WERKSET, '--uitvoer', 'dashboard/meldingen_groen.geojson', *opencv, *drempel_opties)

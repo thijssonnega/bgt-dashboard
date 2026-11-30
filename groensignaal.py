@@ -848,6 +848,9 @@ def collectie(bron_pad, meldingen, typen, prefix, drempels, infos, let_op):
 # Struiken of donker groen lijken op de foto soms niet groen, maar hebben wel
 # hoogte. nDSM = DSM - DTM = hoogte boven de grond. Alleen informatie (veld
 # ahn_oordeel); telt niet mee voor de melding. Bestanden: download_ahn.py.
+# Ronde 6: besloten dat AHN informatie voor de beoordelaar blijft en geen
+# filter wordt (de proef filterde 2 terechte en maar 1 foute melding weg).
+# De berekening blijft staan, zodat hij later opnieuw te toetsen is.
 # ---------------------------------------------------------------------------
 AHN_GEEN = 1e30      # AHN gebruikt 3,4e38 voor "geen meting"
 
@@ -856,7 +859,11 @@ AHN_GEEN = 1e30      # AHN gebruikt 3,4e38 voor "geen meting"
 # dan krijgen de signalen ahn_oordeel "geen data".
 def laad_ahn(map_data):
     map_ahn = Path(map_data) / 'ahn'
-    dsm_pad, dtm_pad, info_pad = map_ahn / 'ahn4_dsm_05m.tif', map_ahn / 'ahn4_dtm_05m.tif', map_ahn / 'ahn_info.json'
+    info_pad = map_ahn / 'ahn_info.json'
+    # Ronde 6: ahn_info.json zegt welke AHN-versie actief is (download_ahn.py --ahn-versie).
+    bestanden = (json.loads(info_pad.read_text(encoding='utf-8')).get('bestanden') if info_pad.exists() else None) \
+        or {'dsm': 'ahn4_dsm_05m.tif', 'dtm': 'ahn4_dtm_05m.tif'}
+    dsm_pad, dtm_pad = map_ahn / bestanden['dsm'], map_ahn / bestanden['dtm']
     if not (dsm_pad.exists() and dtm_pad.exists()):
         print(f'  LET OP: geen AHN in {map_ahn} (draai download_ahn.py); ahn_oordeel wordt "geen data".')
         return None
@@ -873,6 +880,17 @@ def laad_ahn(map_data):
 
 # AHN-oordeel voor één vlak (geometrie in graden, wordt omgezet naar RD).
 def ahn_oordeel(f, ahn):
+    uit = ahn_meting(f, ahn)
+    # Ronde 6: herkomst bij elk signaal, zodat het dashboard kan tonen hoe oud de AHN
+    # is ten opzichte van de luchtfoto. Alleen informatie; geen filter.
+    info = (ahn or {}).get('info', {})
+    uit.update({'ahn_versie': info.get('ahn_versie', 'onbekend'),
+                'ahn_inwinperiode': info.get('inwinperiode_metadata', 'onbekend'),
+                'luchtfoto_jaar': JAAR})
+    return uit
+
+
+def ahn_meting(f, ahn):
     p = dr.waarden(D, 'ahn_proef')
     laag, hoog, min_aandeel = p['AHN_MIN_HOOGTE'], p['AHN_MAX_HOOGTE'], p['AHN_MIN_AANDEEL']
     leeg_uit = {'ahn_oordeel': 'geen data', 'ahn_aandeel_begroeiing': None, 'ahn_mediaan_hoogte_m': None, 'ahn_dekking': None}
@@ -902,7 +920,7 @@ def ahn_oordeel(f, ahn):
             'ahn_mediaan_hoogte_m': round(mediaan, 2), 'ahn_dekking': round(min(dekking, 1.0), 4),
             'ahn_reden': (f'AHN4 nDSM: {aandeel:.0%} van {h.size} geldige pixels tussen {laag:g} en {hoog:g} m, '
                           f'mediaanhoogte {mediaan:.2f} m. "begroeiing aanwezig" vanaf {min_aandeel:.0%} '
-                          '(AHN_MIN_AANDEEL, proef). Alleen informatie.')}
+                          '(AHN_MIN_AANDEEL, proef). Informatie voor de beoordeling; geen filter (ronde 6).')}
 
 
 # rijen_eerder (ronde 4): de groenwaarden van hetzelfde vlak in het eerdere jaar,

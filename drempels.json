@@ -84,17 +84,20 @@
     }
   },
   "ahn_proef": {
-    "_toelichting": "PROEF (ronde 5, 30-11-2026). Alleen informatie bij signalen 'mogelijk verhard of kaal' (veld ahn_oordeel): staat er volgens AHN iets met hoogte (struiken, bomen) op het vlak? Telt NIET mee voor telt_als_melding. Bron: AHN4 (PDOK, ingewonnen 2019-11-30 t/m 2022-03-25, bladloos seizoen), nDSM = DSM - DTM.",
+    "_toelichting": "PROEF (ronde 5, 30-11-2026); sinds ronde 6 (30-11-2026) proef, niet in gebruik als filter: AHN is alleen informatie voor de beoordelaar, omdat de proef als filter 2 terechte en maar 1 foute melding wegfilterde. Alleen informatie bij signalen 'mogelijk verhard of kaal' (veld ahn_oordeel): staat er volgens AHN iets met hoogte (struiken, bomen) op het vlak? Telt NIET mee voor telt_als_melding. Bron: AHN4 (PDOK, ingewonnen 2019-11-30 t/m 2022-03-25, bladloos seizoen), nDSM = DSM - DTM.",
     "AHN_MIN_HOOGTE": {
       "waarde": 0.5,
+      "status": "proef, niet in gebruik als filter",
       "onderbouwing": "PROEF. Een pixel telt als begroeiing als de nDSM minstens 0,5 m is: lager is gras, kruiden of meetruis van AHN (enkele cm tot dm). Vastgesteld in de opdracht van ronde 5; nog niet getoetst."
     },
     "AHN_MAX_HOOGTE": {
       "waarde": 15,
+      "status": "proef, niet in gebruik als filter",
       "onderbouwing": "PROEF. Boven 15 m is het meestal geen struik of heester maar een boomkruin, gebouw of meetfout. Vastgesteld in de opdracht van ronde 5; nog niet getoetst."
     },
     "AHN_MIN_AANDEEL": {
       "waarde": 0.3,
+      "status": "proef, niet in gebruik als filter",
       "onderbouwing": "PROEF, beginwaarde. 'begroeiing aanwezig' als minstens dit aandeel van de geldige pixels in het vlak tussen AHN_MIN_HOOGTE en AHN_MAX_HOOGTE ligt. 0,30 is de afgesproken beginwaarde (ronde 5); ter vergelijking is ook 0,20 en 0,50 bekeken (README). Niet aangepast aan de uitkomst."
     }
   },

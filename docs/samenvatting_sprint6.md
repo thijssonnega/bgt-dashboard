@@ -1,6 +1,6 @@
 # Samenvatting sprint 6: BGT-meldingen dashboard IJsselstein
 
-Bronmateriaal voor het toetsrapport, het advies en de handleiding. Alles hieronder komt uit de code, de data, `README.md`, `CHANGELOG.md`, `drempels.json` en `data/beoordelingen_2026-11-30.csv` (stand: commit `e13c366`, 30-11-2026). Wat in geen van die bronnen staat, is als **onbekend** aangegeven.
+Bronmateriaal voor het toetsrapport, het advies en de handleiding. Alles hieronder komt uit de code, de data, `README.md`, `CHANGELOG.md`, `drempels.json` en `data/beoordelingen_2026-11-30.csv` (stand: commit `e13c366`, 30-11-2026; bijgewerkt voor ronde 6, AHN als informatie). Wat in geen van die bronnen staat, is als **onbekend** aangegeven.
 
 Begrippen:
 - **Signaal** = alles wat de controles vinden. Staat in de meldingsbestanden en heeft een vast ID (M-, G-, V-, W-, X-, Y-).
@@ -18,6 +18,7 @@ Begrippen:
 | 3 | 30-11-2026 | Veld `opencv_oordeel` per groensignaal (bevestigd / oneens / geen waarde; bij tegenstrijdig: eens met ExG / NDVI / geen van beide); vinkje "Alleen meldingen die OpenCV bevestigt" | Laten zien of OpenCV hetzelfde ziet als ExG en NDVI; uitdrukkelijk geen "2 van 3"-stemming | 24 (353) → 24 (353) |
 | 4 | 30-11-2026 | Groen afgenomen midden → info (telt niet meer); mogelijk verhard alleen als de BGT-klasse groen is; informatieveld `eerder_groen` (2024); onderbouwing VERANDERING_DREMPEL vervalt | Handmatige beoordeling: de 12 meldingen groen afgenomen waren snoei, seizoen en schaduw, geen BGT-mutaties (zie CHANGELOG ronde 4) | 24 (353) → **11 (353)** |
 | 5 | 30-11-2026 | AHN-proef: `download_ahn.py`, nDSM per vlak, veld `ahn_oordeel`, vinkje "Alleen meldingen zonder begroeiing volgens AHN (proef)", `vergelijk_ahn.py` | Beoordeling van de 11 meldingen: 5 terecht, 3 onzeker, 3 fout; mogelijk door struiken/donker groen met hoogte | 11 (353) → 11 (353); met AHN-vinkje 7 |
+| 6 | 30-11-2026 | AHN van proeffilter naar informatie: AHN-vinkje weggehaald; detailpaneel toont AHN-oordeel, aandeel, mediaanhoogte, versie en inwinperiode; drempels gemarkeerd als "proef, niet in gebruik als filter"; `download_ahn.py --ahn-versie` | De AHN-proef filterde 2 terechte meldingen weg en maar 1 foute | 11 (353) → 11 (353) |
 
 Wat er in ronde 4 wegviel (24 → 11): 12 × groen afgenomen (nu info) en M-0005 (plus-kenmerk onbekend). M-0005 telde alleen mee doordat X-0001 op hetzelfde vlak lag.
 
@@ -65,7 +66,7 @@ Niet als groen tellen bouwland en duin. In de werkset komen alleen groenvoorzien
 
 **Informatievelden** (tellen niet mee voor de melding):
 - `opencv_oordeel`
-- `ahn_oordeel` (proef)
+- `ahn_oordeel` met `ahn_aandeel_begroeiing`, `ahn_mediaan_hoogte_m`, `ahn_versie`, `ahn_inwinperiode` en `luchtfoto_jaar`: informatie voor de beoordelaar, geen filter (besluit ronde 6)
 - `eerder_groen` (was het vlak in 2024 groen volgens ExG én NDVI)
 
 ---
@@ -91,9 +92,9 @@ Bron: `drempels.json`, behalve waar een codebestand staat. Per keer overschrijve
 | score.info_telt_mee | false | | Info blijft signaal, telt niet mee | nee |
 | mogelijk_verhard.bgt_groen_klassen | zie §2 | | Ronde 4; bouwland en duin niet | nee |
 | mogelijk_verhard.eerder_jaar | 2024 | | Zelfde jaar als de X-signalen; 2025 is bladloos | nee (informatie) |
-| ahn_proef.AHN_MIN_HOOGTE | 0,5 m | | Lager is gras of AHN-ruis; niet getoetst | **ja** |
-| ahn_proef.AHN_MAX_HOOGTE | 15 m | | Hoger is meestal boom, gebouw of fout; niet getoetst | **ja** |
-| ahn_proef.AHN_MIN_AANDEEL | 0,30 | | Beginwaarde; ook 0,20 en 0,50 bekeken, niet aangepast | **ja** |
+| ahn_proef.AHN_MIN_HOOGTE | 0,5 m | | Lager is gras of AHN-ruis; niet getoetst | **ja, niet in gebruik als filter** (ronde 6) |
+| ahn_proef.AHN_MAX_HOOGTE | 15 m | | Hoger is meestal boom, gebouw of fout; niet getoetst | **ja, niet in gebruik als filter** (ronde 6) |
+| ahn_proef.AHN_MIN_AANDEEL | 0,30 | | Beginwaarde; ook 0,20 en 0,50 bekeken, niet aangepast | **ja, niet in gebruik als filter** (ronde 6) |
 | opencv.schaduwfilter | aan | | Schaduwfilter uit DMG 2 | beta |
 | opencv.schaduw_v | 60 | | Uit `dmg2_vlekken.py` (SCHADUW_V) | beta |
 | opencv.kaart_verandering | 0,10 | | Alleen kaartkleur; waarom 0,10: navragen | beta |
@@ -108,7 +109,7 @@ Bron: `drempels.json`, behalve waar een codebestand staat. Per keer overschrijve
 
 Met en zonder OpenCV-groenherkenning (`--zonder-opencv`) zijn de meldingen gelijk.
 
-| Soort | Signalen | Meldingen | + OpenCV-filter | + AHN-vinkje | + beide |
+| Soort | Signalen | Meldingen | + OpenCV-filter | AHN "geen begroeiing" (vinkje ronde 5, vervallen) | + beide |
 | --- | --- | --- | --- | --- | --- |
 | Hoog-controles (6 soorten) | 0 | 0 | 0 | 0 | 0 |
 | Plus-kenmerk onbekend | 42 | 0 | 0 | 0 | 0 |
@@ -122,7 +123,7 @@ Met en zonder OpenCV-groenherkenning (`--zonder-opencv`) zijn de meldingen gelij
 | **Totaal** | **353** | **11** | **11** | **7** | **7** |
 
 - OpenCV-filter = vinkje "Alleen meldingen die OpenCV bevestigt".
-- AHN-vinkje = "Alleen meldingen zonder begroeiing volgens AHN (proef)".
+- AHN-kolom = wat het vinkje "Alleen meldingen zonder begroeiing volgens AHN (proef)" in ronde 5 overliet. Dat vinkje is in ronde 6 weggehaald: AHN is alleen informatie. Het aantal meldingen is dus 11.
 - Bij alle 36 signalen mogelijk verhard geeft AHN 22 × "begroeiing aanwezig" en 14 × "geen begroeiing".
 
 ---
@@ -149,7 +150,7 @@ Met en zonder OpenCV-groenherkenning (`--zonder-opencv`) zijn de meldingen gelij
 
 **Percentage onterecht (fout)** van de huidige meldingen. X-0001 en X-0002 zijn geen meldingen meer en tellen hier niet mee.
 
-| Rekenwijze | Zonder AHN-filter (11 meldingen: 5 terecht, 3 onzeker, 3 fout) | Met AHN-filter (7 meldingen: 3 terecht, 2 onzeker, 2 fout) |
+| Rekenwijze | Zonder AHN-filter (11 meldingen: 5 terecht, 3 onzeker, 3 fout) | Met AHN-filter, proefuitkomst ronde 5, niet in gebruik (7 meldingen: 3 terecht, 2 onzeker, 2 fout) |
 | --- | --- | --- |
 | Onzeker telt als fout | 6 van 11 = **54,5%** | 4 van 7 = **57,1%** |
 | Onzeker telt als terecht | 3 van 11 = **27,3%** | 2 van 7 = **28,6%** |
@@ -181,6 +182,7 @@ Het AHN-filter haalt G-0015 (terecht), G-0023 (fout), G-0033 (terecht) en G-0034
 - Bij 0,20 en 0,50 is de uitkomst gelijk, omdat de aandelen 0–6% of 55–100% zijn.
 - Het percentage onterecht gaat met het AHN-filter niet omlaag: 37,5% → 40,0% zonder de onzekere, 27,3% → 28,6% met onzeker als terecht, 54,5% → 57,1% met onzeker als fout.
 - G-0007 en G-0020 (fout) hebben volgens AHN geen hoogte (0% tussen 0,5 en 15 m).
+- **Besluit ronde 6:** AHN is alleen informatie voor de beoordelaar, geen filter. Reden: als filter haalde de proef 2 terechte meldingen weg en maar 1 foute. De drempels zijn niet aangepast.
 
 ### Interpretatie (mening; niet bewezen door de data)
 - Groen afgenomen meet vooral verschillen tussen opnames (seizoen, bladstand, schaduw) en niet de vraag "BGT zegt groen, foto zegt niet groen". Daarom is het terecht als informatie behandeld.
@@ -261,7 +263,7 @@ Het exacte vliegmoment per plek is **onbekend**: de metadata noemt alleen de per
 - Waarom KLEIN_M2 = 2, MIN_PIXELS = 64, de OpenCV-kaartgrens 0,10 en de HSV-grenzen: navragen.
 - Wat regel A inhield: onbekend; aanvullen.
 - Nakijken of G-0015 en G-0033 groen hadden dat na de AHN4-opname is weggehaald.
-- AHN5 gebruiken zodra die bij PDOK staat.
+- AHN opnieuw toetsen met een AHN die even oud is als de luchtfoto (AHN6 zodra die voor IJsselstein bij PDOK staat) en met meer beoordeelde meldingen: `python download_ahn.py --ahn-versie AHN6 --opnieuw`, dan `python bouw_dashboard.py --ahn-versie AHN6`, dan `python vergelijk_ahn.py <export>.csv` (zie README). `download_ahn.py` stopt als PDOK nog niet die versie levert.
 - De oorzaak vastleggen bij de foute meldingen G-0007 en G-0020.
 - Het OpenCV-schaduwfilter (V = 60) is mogelijk te streng voor de PDOK-foto's.
 
@@ -278,12 +280,13 @@ Het exacte vliegmoment per plek is **onbekend**: de metadata noemt alleen de per
 **Opnieuw bouwen** (vanuit de map `BGT_dashboard`, Python 3.10+):
 ```
 pip install -r requirements.txt
-python bouw_dashboard.py                 # alles, met OpenCV en AHN-proef
+python bouw_dashboard.py                 # alles, met OpenCV en AHN-informatie
+python bouw_dashboard.py --ahn-versie AHN6   # AHN-informatie met een andere versie (als PDOK die levert)
 python bouw_dashboard.py --zonder-opencv # zonder OpenCV (meldingen gelijk)
 python bouw_dashboard.py --info-telt-mee --drempel KLEIN_M2=3   # voorbeeld: andere instellingen
 ```
 - `bouw_dashboard.py` zet bestaande uitvoer eerst in `oud/<tijdstempel>/`.
-- Luchtfoto's en AHN worden hergebruikt als ze er al zijn, anders gedownload. AHN opnieuw ophalen: `python download_ahn.py --opnieuw`.
+- Luchtfoto's en AHN worden hergebruikt als ze er al zijn, anders gedownload. AHN opnieuw ophalen: `python download_ahn.py --opnieuw` (andere versie: `--ahn-versie AHN6`; het script controleert in de PDOK-metadata welke versie PDOK levert).
 - AHN-vergelijking: `python vergelijk_ahn.py data/beoordelingen_2026-11-30.csv`.
 
 **Dashboard openen:**
@@ -303,7 +306,7 @@ Open daarna http://localhost:8000. Dubbelklikken op `index.html` werkt niet.
 | `groensignaal.py` | Luchtfoto's (PDOK) → ExG/NDVI/OpenCV per vlak → `meldingen_groen*.geojson` en `data/groensignaal_*.csv`; ook bgt_groen, eerder_groen, opencv_oordeel, ahn_oordeel |
 | `groen_opencv.py` | OpenCV-groenmasker en schaduwfilter (uit DMG 1/2) |
 | `maak_opencv_laag.py` | OpenCV-kolommen uit de CSV → `dashboard/opencv_vlakken.json` (kaartlaag) |
-| `download_ahn.py` | AHN4 DSM/DTM (0,5 m) via PDOK → `data/ahn/` (niet in git) |
+| `download_ahn.py` | AHN DSM/DTM (0,5 m) via PDOK → `data/ahn/` (niet in git); `--ahn-versie`, met controle van de versie en inwinperiode in de PDOK-metadata |
 | `voeg_samen.py` | Voegt meldingsbestanden samen, controleert ze, berekent de score per vlak en `telt_als_melding` → `meldingen_alle.geojson`, `meldingen_alle_v3.geojson` |
 | `vergelijk_ahn.py` | Handmatige beoordeling naast het AHN-oordeel |
 | `drempels.py` | Leest `drempels.json` en `--drempel NAAM=WAARDE` |
@@ -313,5 +316,5 @@ Open daarna http://localhost:8000. Dubbelklikken op `index.html` werkt niet.
 **Git**
 - Repository: `https://github.com/thijssonnega/bgt-dashboard`
 - Branch: `feature/opencv-integratie` (niet gemerged naar `main`)
-- Laatste commit vóór dit document: `e13c366` (30-11-2026, "Ronde 5: AHN-proef bij mogelijk verhard"). Dit document zelf staat in de commit daarna.
+- Eerste versie van dit document: commit `fb0cdf9`, na `e13c366` ("Ronde 5: AHN-proef bij mogelijk verhard"). De bijwerking voor ronde 6 staat in de commit daarna.
 - Niet in git: `oud/`, `__pycache__/` en `data/ahn/` (`.gitignore`).
