@@ -280,11 +280,13 @@ TYPEN = {
 }
 
 # De twee soorten meldingen bij het vergelijken van jaren.
-# Ernst van groen_afgenomen is sinds ronde 1 (26-11-2026) "midden" (was "laag"),
-# zodat een afname op zichzelf de minimale score van 2 haalt.
+# Ernst van groen_afgenomen: ronde 1 "midden" (was "laag"); sinds ronde 4
+# (30-11-2026) "info". Handmatige beoordeling liet zien dat afnames snoei,
+# seizoen en schaduw zijn, geen BGT-mutaties: het vlak is nog steeds groen.
+# Het blijft een signaal (ID's gelijk), maar telt niet meer als melding.
 TYPEN_VERSCHIL = {
     'groen_afgenomen': (
-        'Groen afgenomen (experimenteel, seizoensgevoelig)', 'midden',
+        'Groen afgenomen (experimenteel, seizoensgevoelig)', 'info',
         'Het vlak is in 2026 duidelijk minder groen dan verwacht op basis van 2025 en de '
         'gemiddelde verandering van dezelfde soort groen, in RGB (ExG) en infrarood (NDVI). '
         'Let op: de jaren zijn verschillend in blad opgenomen. In 2025 zijn bomen en heesters '
@@ -642,9 +644,23 @@ def beoordeel(rij, met_cir, m=None):
 # Strenge zeef voor een groensignaal: geeft (haalt de meldingsdrempels ja/nee,
 # reden in gewone woorden). Het signaal haalt de zeef als dezelfde beoordeling
 # met de strengere meldingsdrempels nog steeds hetzelfde type oplevert.
-def zeef_groen(rij, typ, met_cir):
+# Ronde 4: is het vlak in de BGT groen? Begroeid terreindeel (de werkset) met
+# status "bestaand" en een fysiek_voorkomen uit drempels.json
+# (mogelijk_verhard.bgt_groen_klassen). Alleen dan kan "mogelijk verhard of
+# kaal" een melding zijn: we zoeken "BGT zegt groen, foto zegt niet groen".
+def bgt_groen(p):
+    return (p or {}).get('status') == 'bestaand' and \
+        (p or {}).get('fysiek_voorkomen') in dr.waarde(D, 'mogelijk_verhard', 'bgt_groen_klassen')
+
+
+def zeef_groen(rij, typ, met_cir, p=None):
     m = MELDING
     ok = beoordeel(rij, met_cir, m) == typ
+    # Mogelijk verhard: alleen een melding als de BGT zegt dat het vlak groen is.
+    # Het signaal blijft in het bestand (ID gelijk), maar haalt de zeef dan niet.
+    if typ == 'mogelijk_verhard' and p is not None and not bgt_groen(p):
+        return False, (f"BGT-klasse fysiek_voorkomen = {p.get('fysiek_voorkomen')!r}, status = {p.get('status')!r}: "
+                       'telt in de BGT niet als groen (zie mogelijk_verhard.bgt_groen_klassen in drempels.json).')
     if rij['n_pixels'] < m['MIN_PIXELS']:
         return ok, f"{rij['n_pixels']} pixels, minder dan de meldingsdrempel MIN_PIXELS = {m['MIN_PIXELS']}."
     if rij['dekking'] < m['MIN_DEKKING']:
@@ -657,7 +673,33 @@ def zeef_groen(rij, typ, met_cir):
         eis = (f"de ene minstens HOOG_AANDEEL = {m['HOOG_AANDEEL']:.0%} en de andere onder "
                f"LAAG_AANDEEL = {m['LAAG_AANDEEL']:.0%}")
     return ok, (f"Groene pixels ExG {e}, NDVI {n}; voor een melding: {eis}. "
-                f"{'Gehaald' if ok else 'Niet gehaald'}.")
+                f"{'Gehaald' if ok else 'Niet gehaald'}."
+                + (' BGT-klasse is groen.' if typ == 'mogelijk_verhard' and p is not None else ''))
+
+
+# Ronde 4, alleen informatie: was het vlak in het eerdere jaar (drempels.json,
+# mogelijk_verhard.eerder_jaar) nog wel groen volgens ExG én NDVI? Met de
+# bestaande signaaldrempels: "ja" als beide minstens HOOG_AANDEEL groen zien,
+# "nee" als beide onder LAAG_AANDEEL liggen, anders "onduidelijk".
+# Telt niet mee voor de melding.
+def eerder_groen(rij_eerder, jaar):
+    if rij_eerder is None:
+        return {'eerder_groen': 'geen waarde', 'eerder_groen_jaar': jaar,
+                'eerder_groen_reden': f'Geen luchtfoto van {jaar} gebruikt.'}
+    e, n = rij_eerder.get('exg_aandeel'), rij_eerder.get('ndvi_aandeel')
+    if e is None or n is None or rij_eerder['n_pixels'] < MIN_PIXELS:
+        return {'eerder_groen': 'geen waarde', 'eerder_groen_jaar': jaar,
+                'eerder_groen_reden': f'Geen bruikbare ExG/NDVI-waarde in {jaar}.'}
+    if e >= HOOG_AANDEEL and n >= HOOG_AANDEEL:
+        oordeel = 'ja'
+    elif e < LAAG_AANDEEL and n < LAAG_AANDEEL:
+        oordeel = 'nee'
+    else:
+        oordeel = 'onduidelijk'
+    return {'eerder_groen': oordeel, 'eerder_groen_jaar': jaar,
+            'eerder_groen_reden': (f'In {jaar}: groene pixels ExG {e:.0%}, NDVI {n:.0%}. "ja" = beide minstens '
+                                   f'{HOOG_AANDEEL:.0%} (HOOG_AANDEEL), "nee" = beide onder {LAAG_AANDEEL:.0%} '
+                                   '(LAAG_AANDEEL), anders "onduidelijk". Alleen informatie.')}
 
 
 # Maakt de uitlegtekst bij een melding, met de gemeten getallen erin.
@@ -746,7 +788,8 @@ def collectie(bron_pad, meldingen, typen, prefix, drempels, infos, let_op):
     volgorde = {t: n for n, t in enumerate(typen)}
     meldingen = sorted(meldingen, key=lambda m: (volgorde[m[0]], str(m[1]['properties'].get('lokaal_id'))))
     uit = []
-    for n, (typ, f, tekst, opp, zeef, reden, ocv_oordeel, ocv_reden) in enumerate(meldingen, 1):
+    # extra: optioneel een tabel met extra velden (bijv. eerder_groen, ronde 4)
+    for n, (typ, f, tekst, opp, zeef, reden, ocv_oordeel, ocv_reden, *extra) in enumerate(meldingen, 1):
         p = f['properties']
         uit.append({
             'type': 'Feature',
@@ -769,6 +812,7 @@ def collectie(bron_pad, meldingen, typen, prefix, drempels, infos, let_op):
                 # Ronde 3: ziet OpenCV hetzelfde? Alleen informatie, telt niet mee.
                 'opencv_oordeel': ocv_oordeel,
                 'opencv_reden': ocv_reden,
+                **(extra[0] if extra else {}),
             },
         })
     telling = collections.Counter(f['properties']['type'] for f in uit)
@@ -799,16 +843,21 @@ def collectie(bron_pad, meldingen, typen, prefix, drempels, infos, let_op):
 
 # Maakt de meldingen van de gewone stand (één jaar): voor elk vlak beoordelen,
 # de vlakken met een melding verzamelen en er een bestand van maken.
-def maak_meldingen_groen(bron_pad, rijen, infos, met_cir):
+# rijen_eerder (ronde 4): de groenwaarden van hetzelfde vlak in het eerdere jaar,
+# alleen voor het informatieveld eerder_groen bij mogelijk verhard.
+def maak_meldingen_groen(bron_pad, rijen, infos, met_cir, rijen_eerder=None, eerder_jaar=None):
     features = json.loads(Path(bron_pad).read_bytes())['features']
     meldingen = []
     # De rijen staan in dezelfde volgorde als de vlakken, dus we kunnen ze
     # paarsgewijs langslopen.
-    for f, rij in zip(features, rijen):
+    for i, (f, rij) in enumerate(zip(features, rijen)):
         typ = beoordeel(rij, met_cir)
         if typ:
+            extra = ({'bgt_groen': bgt_groen(f['properties']),
+                      **eerder_groen(rijen_eerder[i] if rijen_eerder else None, eerder_jaar)}
+                     if typ == 'mogelijk_verhard' else {})
             meldingen.append((typ, f, toelichting(rij, met_cir), rij['oppervlakte_m2'],
-                              *zeef_groen(rij, typ, met_cir), *ocv_oordeel_groen(rij, typ)))
+                              *zeef_groen(rij, typ, met_cir, f['properties']), *ocv_oordeel_groen(rij, typ), extra))
     # Zonder infrarood kan "tegenstrijdig" niet voorkomen, dus dat type laten we dan weg.
     typen = TYPEN if met_cir else {k: v for k, v in TYPEN.items() if k == 'mogelijk_verhard'}
     # G- in plaats van M-, zodat ID's niet botsen na samenvoegen met meldingen.geojson
@@ -1156,7 +1205,18 @@ def main():
         print_opencv({JAAR: rijen})
 
     print('Stap 3: meldingen')
-    resultaat = maak_meldingen_groen(args.bestand, rijen, infos, met_cir)
+    # Ronde 4, alleen informatie: ExG en NDVI van het eerdere jaar, voor het
+    # veld eerder_groen bij mogelijk verhard. Telt niet mee voor de melding.
+    eerder_jaar = dr.waarde(D, 'mogelijk_verhard', 'eerder_jaar')
+    rijen_eerder = None
+    if met_cir:
+        try:
+            print(f'  eerder jaar {eerder_jaar} (alleen informatie, veld eerder_groen):')
+            rijen_eerder = bereken(features, download('rgb', args.data, eerder_jaar)[0],
+                                   download('cir', args.data, eerder_jaar)[0])
+        except RuntimeError as e:
+            print(f'  LET OP: luchtfoto {eerder_jaar} niet gelukt; eerder_groen wordt "geen waarde".\n  {e}')
+    resultaat = maak_meldingen_groen(args.bestand, rijen, infos, met_cir, rijen_eerder, eerder_jaar)
     uit.parent.mkdir(parents=True, exist_ok=True)
     uit.write_text(json.dumps(resultaat, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     print(f"  {len(resultaat['features'])} meldingen -> {uit}")

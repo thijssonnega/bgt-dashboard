@@ -638,6 +638,11 @@
           el('dd', {}, el('strong', { text: p.opencv_oordeel }), p.opencv_reden ? el('div', { class: 'klein', text: p.opencv_reden }) : null,
             p.opencv_oordeel !== 'n.v.t.' ? el('div', { class: 'klein', text: OCV_UITLEG }) : null),
         ] : null,
+        // Ronde 4, alleen informatie: was het vlak in het eerdere jaar nog groen (ExG én NDVI)?
+        p.eerder_groen != null ? [
+          el('dt', { text: `Eerder groen (${p.eerder_groen_jaar})` }),
+          el('dd', {}, el('strong', { text: p.eerder_groen }), p.eerder_groen_reden ? el('div', { class: 'klein', text: p.eerder_groen_reden }) : null),
+        ] : null,
         el('dt', { text: 'Toelichting' }), el('dd', { text: p.toelichting || '-' }),
         el('dt', { text: 'lokaal_id' }), el('dd', { text: p.lokaal_id || '-' }),
         el('dt', { text: 'Bronhouder' }), el('dd', { text: p.bronhouder || '-' }),
