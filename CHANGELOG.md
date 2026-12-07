@@ -2,9 +2,9 @@
 
 ## Ronde 7 (07-12-2026): definitieve beoordeling en HR-proef (niet ingevoerd)
 
-**Definitieve beoordeling.** Nieuwe dashboard-export `data/beoordelingen_2026-12-07.csv` (23 beoordelingen, met notities). Die vervangt `data/beoordelingen_2026-11-30.csv` als bron; het oude bestand blijft staan voor de geschiedenis. De kolom `door` is leeg.
-- Mogelijk verhard (11 meldingen): 5 terecht, 6 onterecht, geen onzeker meer: **54,5% onterecht**. G-0034 staat niet in de export; het oordeel "terecht" is apart doorgegeven (07-12-2026). Ten opzichte van 30-11: G-0011 en G-0013 van onzeker naar onterecht, G-0031 van terecht naar onterecht, G-0034 van onzeker naar terecht.
-- Groen afgenomen (13 signalen): 1 terecht (X-0012), 12 onterecht. Dat bevestigt het besluit van ronde 4 om groen afgenomen als info te behandelen.
+**Definitieve beoordeling.** `data/beoordelingen_2026-12-07.csv`: 24 beoordelingen door Thijs Sonnega, met notities (dashboard-export, daarna aangevuld: G-0034 toegevoegd, notities bij G-0015, G-0033 en de X-signalen achteraf op basis van een mondelinge toelichting). Die vervangt `data/beoordelingen_2026-11-30.csv` als bron; het oude bestand blijft staan voor de geschiedenis.
+- Mogelijk verhard (11 meldingen): 5 terecht, 6 onterecht, geen onzeker meer: **54,5% onterecht**. Ten opzichte van 30-11: G-0011 en G-0013 van onzeker naar onterecht, G-0031 van terecht naar onterecht, G-0034 van onzeker naar terecht.
+- Groen afgenomen (13 signalen): 1 terecht (X-0012, speelplek onder bomen), 12 onterecht (11× nog groen, alleen minder groen; X-0008 BGT al bijgewerkt). Dat bevestigt het besluit van ronde 4 om groen afgenomen als info te behandelen.
 - Oude versie (24 meldingen, ronde 1–3) tegenover nu (11): 17 van 23 beoordeelde meldingen onterecht (73,9%; M-0005 niet beoordeeld) → 6 van 11 (54,5%).
 - Oorzaken bij de 6 foute meldingen (notities): vlak is nog groen of begroeid 3×, dak over het vlak door de schuine foto 1×, smalle strook gras 1×, witte (bloeiende) boom 1×.
 
