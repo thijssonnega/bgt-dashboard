@@ -7,3 +7,7 @@ __pycache__/
 
 # AHN-hoogtedata (opnieuw te downloaden met download_ahn.py)
 data/ahn/
+
+# Proef HR-infrarood: luchtfoto's op 0,08 m (tegels + .vrt, opnieuw te downloaden
+# met groensignaal.py --cir-bron HR)
+data/hr/

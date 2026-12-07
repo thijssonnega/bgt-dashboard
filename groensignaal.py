@@ -155,14 +155,53 @@ OPNAME = {
 JAAR = 2026                 # het jaar voor de gewone groensignaal-meldingen
 
 
+# ---------------------------------------------------------------------------
+# Proef HR-infrarood (--cir-bron HR, december 2026, branch feature/hr-cir-proef).
+# Doel: ExG en NDVI uit even scherpe foto's van dezelfde vlucht, op 8 cm in plaats
+# van 25 cm. PDOK heeft HR-infrarood (orthoHRIR, "5 en 8cm") alleen voor 2025 en
+# 2026: GetCapabilities van de luchtfotocir-WMS én -WMTS, opgehaald 2026-12-07.
+# Voor 2022-2024 bestaat alleen ortho25IR; die jaren kunnen niet met HR.
+#   --cir-bron 25cm (standaard): de huidige werking. Alle foto's op 0,25 m
+#       (infrarood 2022-2024 ortho25IR, 2025-2026 orthoHRIR verkleind naar 0,25 m).
+#   --cir-bron HR: RGB (orthoHR) en infrarood (orthoHRIR) allebei op 0,08 m.
+#       Alleen voor jaren in HR_CIR_LAGEN. De rasters komen in <data>/hr/ (niet in
+#       git), opgeknipt in tegels onder 100 MB met een .vrt erom heen.
+# De drempels uit drempels.json blijven gelijk. Alleen MIN_PIXELS telt pixels in
+# plaats van m2; die wordt bij HR omgerekend naar dezelfde oppervlakte (zie zet_cir_bron).
+# ---------------------------------------------------------------------------
+HR_CIR_LAGEN = {2025: '2025_orthoHRIR', 2026: '2026_orthoHRIR'}
+HR_RESOLUTIE_M = 0.08
+CIR_BRON = '25cm'
+# Bestanden per tegel bij HR: zo blijft elk bestand ruim onder 100 MB.
+HR_TEGEL_PX = 4096
+
+
 # Geeft voor een soort foto (rgb of cir) en een jaar: het webadres, de laagnaam
 # en de bestandsnaam waaronder we de foto opslaan. Zo staat dat op één plek.
 def bron(soort, jaar=JAAR):
+    if CIR_BRON == 'HR':
+        # Ook voor RGB stoppen: zonder HR-infrarood heeft een scherpe RGB-foto
+        # van dat jaar geen zin, en zo wordt er niets onnodig gedownload.
+        if jaar not in HR_CIR_LAGEN:
+            raise RuntimeError(f'--cir-bron HR: PDOK heeft voor {jaar} geen HR-infrarood (orthoHRIR); '
+                               f'alleen voor {", ".join(map(str, sorted(HR_CIR_LAGEN)))}.')
+        laag = HR_CIR_LAGEN[jaar] if soort == 'cir' else LAGEN[jaar][soort]
+        return {'url': SERVICE[soort], 'laag': laag, 'bestand': f'hr/luchtfoto_{laag}_{soort}_008m.vrt'}
     laag = LAGEN[jaar][soort]
     return {'url': SERVICE[soort], 'laag': laag, 'bestand': f'luchtfoto_{laag}_{soort}.tif'}
+
+
+# Proef HR: wat er in de metadata van de meldingen komt, zodat altijd te zien
+# is dat dit bestand met --cir-bron HR is gemaakt.
+def cir_bron_metadata():
+    return {'cir_bron': CIR_BRON, 'resolutie_m': RESOLUTIE_M, 'hr_infrarood_jaren': sorted(HR_CIR_LAGEN),
+            'min_pixels_signaal': MIN_PIXELS, 'min_pixels_melding': MELDING['MIN_PIXELS'],
+            'uitleg': 'Proef: RGB (orthoHR) en infrarood (orthoHRIR) op 0,08 m. MIN_PIXELS is omgerekend naar '
+                      'dezelfde oppervlakte als bij 0,25 m (1 m2 en 4 m2); alle andere drempels zijn gelijk.'}
 CRS = 'EPSG:28992'          # RD New: in meters, dus pixelgrootte = grondresolutie
 # 0,25 m omdat de infraroodfoto's van 2022-2024 niet scherper bestaan. Met
 # dezelfde pixelgrootte voor alle jaren zijn de foto's direct te vergelijken.
+# Met --cir-bron HR wordt dit 0,08 m (zie zet_cir_bron).
 RESOLUTIE_M = 0.25          # pixelgrootte van het opgevraagde raster (bron is 5-8 cm)
 # PDOK geeft maximaal 2500 pixels per keer; 2000 laat wat ruimte over.
 MAX_PX = 2000               # per WMS-verzoek (service-maximum is 2500)
@@ -245,6 +284,23 @@ def stel_drempels_in(d):
 # Bij het inladen van het script: de standaardwaarden uit drempels.json.
 # main() leest ze opnieuw in als er --drempels of --drempel is meegegeven.
 stel_drempels_in(dr.laad(stil=True))
+
+
+# Proef HR (--cir-bron HR): kleinere pixels. MIN_PIXELS is in drempels.json
+# bedoeld als oppervlakte (16 pixels van 0,25 m = 1 m2, 64 = 4 m2). Om die
+# drempel niet stilletjes tien keer zo los te maken, rekenen we hem om naar
+# hetzelfde aantal m2 bij de nieuwe pixelgrootte (naar boven afgerond):
+# 16 -> 157 en 64 -> 625 pixels van 0,08 m. Alle andere drempels zijn
+# aandelen of m2 en blijven precies gelijk. Aanroepen ná stel_drempels_in.
+def zet_cir_bron(waarde):
+    global CIR_BRON, RESOLUTIE_M, MIN_PIXELS
+    CIR_BRON = waarde
+    if waarde != 'HR':
+        return
+    RESOLUTIE_M = HR_RESOLUTIE_M
+    factor = (0.25 / RESOLUTIE_M) ** 2
+    MIN_PIXELS = math.ceil(MIN_PIXELS * factor - 1e-9)
+    MELDING['MIN_PIXELS'] = math.ceil(MELDING['MIN_PIXELS'] * factor - 1e-9)
 
 # ID-prefix per jaarpaar, zodat meldingen van verschillende paren niet botsen.
 # (Een prefix is de beginletter van het meldingnummer, zoals V-0001.)
@@ -441,12 +497,17 @@ def download(soort, map_data, jaar=JAAR):
     if data.max() == 0:
         raise RuntimeError(f'{soort} {jaar}: alle pixels zijn 0, de download is leeg')
     pad.parent.mkdir(parents=True, exist_ok=True)
-    # Opslaan als GeoTIFF, met de plek op aarde erbij en ingepakt (deflate)
-    # zodat het bestand kleiner wordt.
-    with rasterio.open(pad, 'w', driver='GTiff', width=w, height=h, count=3, dtype='uint8',
-                       crs=CRS, transform=from_origin(minx, maxy, r, r),
-                       compress='deflate', tiled=True, photometric='RGB') as ds:
-        ds.write(data)
+    if pad.suffix == '.vrt':
+        # Proef HR: één bestand zou rond 300 MB worden. Daarom in tegels
+        # opslaan (elk onder 100 MB) met een .vrt die ze weer tot één foto maakt.
+        schrijf_tegels_vrt(pad, data, minx, maxy, r)
+    else:
+        # Opslaan als GeoTIFF, met de plek op aarde erbij en ingepakt (deflate)
+        # zodat het bestand kleiner wordt.
+        with rasterio.open(pad, 'w', driver='GTiff', width=w, height=h, count=3, dtype='uint8',
+                           crs=CRS, transform=from_origin(minx, maxy, r, r),
+                           compress='deflate', tiled=True, photometric='RGB') as ds:
+            ds.write(data)
     # Naast de foto een klein bestand met de herkomst: welke laag, welk gebied,
     # wanneer gedownload en met welke webadressen. Zo kan iemand het controleren.
     info = {
@@ -459,8 +520,43 @@ def download(soort, map_data, jaar=JAAR):
         'getmap_urls': urls,
     }
     info_pad.write_text(json.dumps(info, indent=2, ensure_ascii=False), encoding='utf-8')
-    print(f'  {soort} {jaar}: opgeslagen: {pad} ({pad.stat().st_size / 1e6:.1f} MB)')
+    grootte = (sum(p.stat().st_size for p in pad.parent.glob(pad.stem + '_t*.tif')) if pad.suffix == '.vrt'
+               else pad.stat().st_size)
+    print(f'  {soort} {jaar}: opgeslagen: {pad} ({grootte / 1e6:.1f} MB)')
     return pad, info
+
+
+# Proef HR: schrijft de foto als losse GeoTIFF-tegels plus een VRT (een klein
+# tekstbestand dat GDAL/rasterio vertelt hoe de tegels samen één foto vormen).
+# rasterio opent de .vrt als één raster, dus de rest van het script merkt niets.
+def schrijf_tegels_vrt(pad, data, minx, maxy, r):
+    _, h, w = data.shape
+    nx, ny = math.ceil(w / HR_TEGEL_PX), math.ceil(h / HR_TEGEL_PX)
+    tw, th = math.ceil(w / nx), math.ceil(h / ny)
+    bronnen = {1: [], 2: [], 3: []}
+    for iy in range(ny):
+        for ix in range(nx):
+            c0, r0 = ix * tw, iy * th
+            cw, rh = min(tw, w - c0), min(th, h - r0)
+            tegel = pad.with_name(f'{pad.stem}_t{iy}{ix}.tif')
+            with rasterio.open(tegel, 'w', driver='GTiff', width=cw, height=rh, count=3, dtype='uint8',
+                               crs=CRS, transform=from_origin(minx + c0 * r, maxy - r0 * r, r, r),
+                               compress='deflate', tiled=True, photometric='RGB') as ds:
+                ds.write(data[:, r0:r0 + rh, c0:c0 + cw])
+            if tegel.stat().st_size >= 100e6:
+                raise RuntimeError(f'{tegel} is {tegel.stat().st_size / 1e6:.0f} MB; maak HR_TEGEL_PX kleiner')
+            for band in bronnen:
+                bronnen[band].append(
+                    f'<SimpleSource><SourceFilename relativeToVRT="1">{tegel.name}</SourceFilename>'
+                    f'<SourceBand>{band}</SourceBand><SrcRect xOff="0" yOff="0" xSize="{cw}" ySize="{rh}"/>'
+                    f'<DstRect xOff="{c0}" yOff="{r0}" xSize="{cw}" ySize="{rh}"/></SimpleSource>')
+    kleur = {1: 'Red', 2: 'Green', 3: 'Blue'}
+    banden = ''.join(f'<VRTRasterBand dataType="Byte" band="{b}"><ColorInterp>{kleur[b]}</ColorInterp>'
+                     + ''.join(s) + '</VRTRasterBand>' for b, s in bronnen.items())
+    srs = rasterio.crs.CRS.from_string(CRS).to_wkt()
+    pad.write_text(f'<VRTDataset rasterXSize="{w}" rasterYSize="{h}"><SRS>{srs}</SRS>'
+                   f'<GeoTransform>{minx!r}, {r!r}, 0, {maxy!r}, 0, {-r!r}</GeoTransform>{banden}</VRTDataset>',
+                   encoding='utf-8')
 
 
 # ---------------------------------------------------------------------------
@@ -1192,6 +1288,15 @@ def gebied_medianen(paden, jaren):
     uit = {}
     for j in jaren:
         with rasterio.open(paden[j, 'rgb']) as a, rasterio.open(paden[j, 'cir']) as b:
+            if CIR_BRON == 'HR':
+                # Proef HR: de hele foto in één keer past niet goed in het geheugen.
+                # Per strook rekenen geeft dezelfde mediaan.
+                stroken = [Window(0, y, a.width, min(1000, a.height - y)) for y in range(0, a.height, 1000)]
+                e = np.concatenate([exg(a.read(window=s)).ravel() for s in stroken])
+                n = np.concatenate([ndvi(b.read(window=s)).ravel() for s in stroken])
+                uit[j] = {'exg': float(np.nanmedian(e)), 'ndvi': float(np.nanmedian(n))}
+                del e, n
+                continue
             uit[j] = {'exg': float(np.nanmedian(exg(a.read()))), 'ndvi': float(np.nanmedian(ndvi(b.read())))}
     return uit
 
@@ -1246,15 +1351,22 @@ def main():
     parser.add_argument('--opencv', action='store_true',
                         help='ook het aandeel OpenCV-groen per vlak in de CSV (groen_opencv.py); '
                              'verandert de meldingen niet')
+    # Proef HR-infrarood (december 2026). Standaard 25cm: alles zoals voorheen.
+    parser.add_argument('--cir-bron', choices=('25cm', 'HR'), default='25cm',
+                        help='25cm (standaard): alle foto\'s op 0,25 m. HR (proef): RGB en infrarood op 0,08 m '
+                             f'uit orthoHR/orthoHRIR; alleen voor {", ".join(map(str, sorted(HR_CIR_LAGEN)))}')
+    parser.add_argument('--csv', default=None,
+                        help='map voor de CSV (standaard gelijk aan --data); handig om een proef apart te houden')
     # --drempels (bestand) en --drempel NAAM=WAARDE, zoals in alle scripts.
     dr.voeg_argumenten_toe(parser)
     args = parser.parse_args()
     stel_drempels_in(dr.laad(args.drempels, args.drempel))
+    zet_cir_bron(args.cir_bron)
     if args.vergelijk:
         return main_vergelijk(args, parser)
 
     uit = Path(args.uitvoer or 'dashboard/meldingen_groen.geojson')
-    csv_pad = Path(args.data) / STATS_CSV
+    csv_pad = Path(args.csv or args.data) / STATS_CSV
     # Veiligheid: nooit een bestaand uitvoerbestand overschrijven.
     for pad in (uit, csv_pad):
         if pad.exists():
@@ -1306,6 +1418,8 @@ def main():
             **{k: v for k, v in ahn['info'].items() if k in ('ahn_versie', 'inwinperiode_metadata', 'opmerking', 'service', 'bbox_rd')},
             'drempels': dr.waarden(D, 'ahn_proef'),
             'uitleg': 'Proef: ahn_oordeel is alleen informatie en telt niet mee voor de meldingen.'}
+    if CIR_BRON == 'HR':
+        resultaat['metadata']['cir_bron'] = cir_bron_metadata()
     uit.parent.mkdir(parents=True, exist_ok=True)
     uit.write_text(json.dumps(resultaat, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     print(f"  {len(resultaat['features'])} meldingen -> {uit}")
@@ -1360,7 +1474,12 @@ def main_vergelijk(args, parser):
     standaard = ('dashboard/meldingen_groen_verschil.geojson' if (oud, nieuw) == OORSPRONKELIJK_PAAR
                  else f'dashboard/meldingen_groen_verschil_{oud}_{nieuw}.geojson')
     uit = Path(args.uitvoer or standaard)
-    csv_pad = Path(args.data) / f'groensignaal_{oud}_{nieuw}.csv'
+    csv_pad = Path(args.csv or args.data) / f'groensignaal_{oud}_{nieuw}.csv'
+    if CIR_BRON == 'HR':
+        ontbreekt = [j for j in (oud, nieuw) if j not in HR_CIR_LAGEN]
+        if ontbreekt:
+            parser.error(f'--cir-bron HR: geen HR-infrarood bij PDOK voor {ontbreekt}; '
+                         f'alleen {sorted(HR_CIR_LAGEN)}')
     for pad in (uit, csv_pad):
         if pad.exists():
             parser.error(f'{pad} bestaat al; verwijder het of kies een andere naam')
@@ -1461,6 +1580,8 @@ def main_vergelijk(args, parser):
             'mediane_verandering_aandeel_vlakken': verschil_vlakken,
         }
     resultaat = maak_meldingen_verschil(args.bestand, rijen, infos, oud, nieuw, prefix, extra)
+    if CIR_BRON == 'HR':
+        resultaat['metadata']['cir_bron'] = cir_bron_metadata()
     uit.parent.mkdir(parents=True, exist_ok=True)
     uit.write_text(json.dumps(resultaat, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     print(f"  {len(resultaat['features'])} meldingen -> {uit}")

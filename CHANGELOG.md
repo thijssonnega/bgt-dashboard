@@ -1,5 +1,11 @@
 # Wijzigingen
 
+## Proef HR-infrarood (07-12-2026, branch feature/hr-cir-proef)
+
+- `groensignaal.py --cir-bron {25cm,HR}` (standaard 25cm, ongewijzigd) en `--csv MAP`; `bouw_dashboard.py --cir-bron HR` schrijft de keten naar `uitvoer_hr/`. HR-luchtfoto's (0,08 m) in `data/hr/` (niet in git, tegels onder 100 MB).
+- PDOK heeft HR-infrarood alleen voor 2025 en 2026; 2022–2024 (en dus X-signalen, `eerder_groen`, OpenCV-kaartlaag en v3) kunnen niet met HR.
+- **Resultaat:** meldingen gelijk (11, dezelfde vlakken, zelfde percentage onterecht), signalen 353 → 297. De huidige uitvoer is gecontroleerd ongewijzigd. Zie `docs/proef_hr_cir.md`.
+
 ## Ronde 6 (30-11-2026): AHN van proeffilter naar informatie
 
 **Besluit.** Uit de AHN-proef (ronde 5) bleek dat AHN als filter 2 terechte meldingen wegfilterde (G-0015, G-0033) en maar 1 foute (G-0023); zie `docs/samenvatting_sprint6.md`. AHN wordt daarom alleen informatie voor de beoordelaar, geen filter. De drempels zijn niet aangepast.
