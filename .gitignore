@@ -10,3 +10,6 @@ data/ahn/
 
 # Proef HR-infrarood (branch feature/hr-cir-proef): luchtfoto's op 0,08 m
 data/hr/
+
+# Meetronde gemeente (branch feature/gemeente-meetronde): downloads voor de hele gemeente
+data_gemeente/

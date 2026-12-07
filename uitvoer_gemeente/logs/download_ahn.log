@@ -1,0 +1,4 @@
+AHN4 ophalen voor alle BGT-vlakken van BGT_gemeente_IJsselstein_actueel.geojson (gemeente gemeentegrens_GM0353.geojson), in tegels
+  dsm_05m: 45 tegels van 1000 m (27 zonder vlak overgeslagen, grootste 12.8 MB) -> C:\Users\monic\OneDrive\Downloads\BGT_dashboard (1)\BGT_dashboard\data_gemeente\ahn\ahn4_dsm_05m.vrt
+  dtm_05m: 45 tegels van 1000 m (27 zonder vlak overgeslagen, grootste 12.6 MB) -> C:\Users\monic\OneDrive\Downloads\BGT_dashboard (1)\BGT_dashboard\data_gemeente\ahn\ahn4_dtm_05m.vrt
+  inwinperiode volgens PDOK-metadata: 2019-11-30 t/m 2022-03-25

@@ -78,6 +78,7 @@ import argparse
 import collections
 import csv
 import hashlib
+import html
 import json
 import math
 import time
@@ -96,6 +97,7 @@ from rasterio.io import MemoryFile
 from rasterio.transform import from_origin
 from rasterio.windows import Window, from_bounds
 from shapely.geometry import box, mapping, shape
+from shapely.strtree import STRtree
 
 # Een paar onderdelen lenen we uit maak_meldingen.py, zodat beide scripts
 # hetzelfde gebied en dezelfde indeling in soorten groen gebruiken.
@@ -166,6 +168,72 @@ CRS = 'EPSG:28992'          # RD New: in meters, dus pixelgrootte = grondresolut
 RESOLUTIE_M = 0.25          # pixelgrootte van het opgevraagde raster (bron is 5-8 cm)
 # PDOK geeft maximaal 2500 pixels per keer; 2000 laat wat ruimte over.
 MAX_PX = 2000               # per WMS-verzoek (service-maximum is 2500)
+
+# ---------------------------------------------------------------------------
+# Meetronde gemeente (--gebied). Standaard None: dan werkt alles zoals voorheen
+# voor het testgebied. Met --gebied (GeoJSON met de gemeentegrens):
+# - het raster beslaat de gemeente en alle vlakken van de werkset;
+# - de luchtfoto wordt per WMS-verzoek als losse GeoTIFF-tegel opgeslagen
+#   (elk ruim onder 100 MB), met een .vrt die ze samenvoegt. Alleen tegels
+#   waar een BGT-vlak in ligt worden opgehaald;
+# - OpenCV en het schaduwfilter worden per vlak berekend op een uitsnede met
+#   OCV_MARGE pixels rand, in plaats van over de hele foto (die past niet in
+#   het geheugen). De opening van 3 x 3 kijkt maar 2 pixels ver, dus binnen
+#   het vlak geeft dat dezelfde uitkomst;
+# - de mediaan over het hele gebied wordt per strook met een histogram bepaald
+#   (afgerond op 0,0001; alleen informatie).
+# ---------------------------------------------------------------------------
+GEBIED = None
+OCV_MARGE = 4
+
+
+def stel_gebied_in(gebied_pad, werkset_pad):
+    global GEBIED
+    naar_rd = Transformer.from_crs(4326, 28992, always_xy=True)
+    rd = lambda g: shapely.transform(g, lambda c: np.column_stack(naar_rd.transform(c[:, 0], c[:, 1])))
+    grens = rd(shapely.union_all([shape(f['geometry']) for f in json.loads(Path(gebied_pad).read_bytes())['features']]))
+    vlakken = [rd(shape(f['geometry'])) for f in json.loads(Path(werkset_pad).read_bytes())['features']]
+    x0, y0, x1, y1 = shapely.union_all([box(*grens.bounds)] + [box(*v.bounds) for v in vlakken]).bounds
+    r = RESOLUTIE_M
+    minx, miny = math.floor((x0 - 5) / r) * r, math.floor((y0 - 5) / r) * r
+    maxx, maxy = math.ceil((x1 + 5) / r) * r, math.ceil((y1 + 5) / r) * r
+    tr = Transformer.from_crs(28992, 3857, always_xy=True)
+    b3857 = shapely.transform(box(minx, miny, maxx, maxy), lambda c: np.column_stack(tr.transform(c[:, 0], c[:, 1]))).bounds
+    GEBIED = {'naam': Path(gebied_pad).name, 'vlakken': STRtree(vlakken),
+              'grid': (minx, miny, maxx, maxy, round((maxx - minx) / r), round((maxy - miny) / r)),
+              'bbox_epsg3857': list(b3857)}
+
+
+# Uitsnede (window) van de foto rond een vlak, binnen de foto.
+def venster(ds, geom):
+    win = from_bounds(*geom.bounds, transform=ds.transform)
+    win = win.round_offsets(op='floor').round_lengths(op='ceil')
+    return win.intersection(Window(0, 0, ds.width, ds.height))
+
+
+# Meetronde gemeente: OpenCV-groen voor de pixels binnen één vlak, berekend op
+# een uitsnede met OCV_MARGE pixels rand (zie boven).
+def groen_per_vlak(ds, geom):
+    from groen_opencv import maak_groenmasker
+    win = venster(ds, geom)
+    c, r, w, h = int(win.col_off), int(win.row_off), int(win.width), int(win.height)
+    groot = Window(c - OCV_MARGE, r - OCV_MARGE, w + 2 * OCV_MARGE, h + 2 * OCV_MARGE).intersection(
+        Window(0, 0, ds.width, ds.height))
+    masker = maak_groenmasker(ds.read(window=groot))
+    dr0, dc0 = r - int(groot.row_off), c - int(groot.col_off)
+    stuk = masker[dr0:dr0 + h, dc0:dc0 + w]
+    binnen = ~geometry_mask([mapping(geom)], out_shape=stuk.shape, transform=ds.window_transform(win), all_touched=False)
+    return stuk[binnen]
+
+
+# Meetronde gemeente: schaduwfilter (licht in beide jaren) voor de pixels binnen
+# één vlak. Het filter kijkt per pixel, dus een uitsnede geeft hetzelfde.
+def licht_per_vlak(licht, ds, geom):
+    from groen_opencv import maak_lichtmasker
+    win = venster(ds, geom)
+    stuk = maak_lichtmasker(licht['oud'].read(window=win), licht['nieuw'].read(window=win), licht['v'])
+    binnen = ~geometry_mask([mapping(geom)], out_shape=stuk.shape, transform=ds.window_transform(win), all_touched=False)
+    return stuk[binnen]
 
 # CIR-banden. De metadata noemt de volgorde niet; dit is de gangbare CIR-samenstelling
 # (NIR als rood, rood als groen, groen als blauw). Het script controleert dit: binnen de
@@ -339,6 +407,8 @@ def lees_drempels(d):
 # vergelijken.
 def rd_grid():
     """Bbox van het testgebied (EPSG:3857) als RD-bbox, naar buiten afgerond op het pixelraster."""
+    if GEBIED is not None:
+        return GEBIED['grid']
     tr = Transformer.from_crs(3857, 28992, always_xy=True)
     x0, y0, x1, y1 = BBOX_3857
     # randen verdichten, zodat de RD-omhullende het hele gebied bevat
@@ -403,6 +473,8 @@ def haal(url, pogingen=3):
 def download(soort, map_data, jaar=JAAR):
     """Haal een luchtfoto op als GeoTIFF. Geeft (pad, info). Bestaat het bestand al, dan hergebruiken."""
     b = bron(soort, jaar)
+    if GEBIED is not None:
+        return download_tegels(b, soort, map_data, jaar)
     pad = Path(map_data) / b['bestand']
     info_pad = pad.with_suffix('.json')
     if pad.exists():
@@ -460,6 +532,84 @@ def download(soort, map_data, jaar=JAAR):
     }
     info_pad.write_text(json.dumps(info, indent=2, ensure_ascii=False), encoding='utf-8')
     print(f'  {soort} {jaar}: opgeslagen: {pad} ({pad.stat().st_size / 1e6:.1f} MB)')
+    return pad, info
+
+
+# Meetronde gemeente: dezelfde WMS-verzoeken als download(), maar elk verzoek
+# wordt een eigen GeoTIFF-tegel (map tegels_<laag>_<soort>/) en een .vrt voegt ze
+# samen. Tegels zonder BGT-vlak worden overgeslagen (in de .vrt zijn ze 0, net
+# als lege pixels). Een al opgehaalde tegel wordt hergebruikt, zodat een
+# afgebroken download verder kan.
+def download_tegels(b, soort, map_data, jaar):
+    pad = Path(map_data) / b['bestand'].replace('.tif', '.vrt')
+    info_pad = pad.with_suffix('.json')
+    if pad.exists():
+        info = json.loads(info_pad.read_text(encoding='utf-8')) if info_pad.exists() else {}
+        print(f'  {soort} {jaar}: bestaat al, hergebruikt: {pad}')
+        return pad, info
+    minx, miny, maxx, maxy, w, h = rd_grid()
+    r = RESOLUTIE_M
+    map_tegels = pad.parent / f'tegels_{pad.stem}'
+    map_tegels.mkdir(parents=True, exist_ok=True)
+    nx, ny = math.ceil(w / MAX_PX), math.ceil(h / MAX_PX)
+    urls, bronnen, overgeslagen, max_mb, iets = [], {1: [], 2: [], 3: []}, 0, 0.0, False
+    print(f'  {soort} {jaar}: {w} x {h} px, {nx * ny} tegels van max. {MAX_PX} px ({b["laag"]}) ...')
+    for iy in range(ny):
+        for ix in range(nx):
+            c0, r0 = ix * MAX_PX, iy * MAX_PX
+            cw, rh = min(MAX_PX, w - c0), min(MAX_PX, h - r0)
+            tb = (minx + c0 * r, maxy - (r0 + rh) * r, minx + (c0 + cw) * r, maxy - r0 * r)
+            if not len(GEBIED['vlakken'].query(box(*tb))):
+                overgeslagen += 1
+                continue
+            tegel = map_tegels / f't_{iy:03d}_{ix:03d}.tif'
+            url = getmap_url(b, tb, cw, rh)
+            urls.append(url)
+            if not tegel.exists():
+                with MemoryFile(haal(url)) as mf, mf.open() as ds:
+                    blok = ds.read()
+                if blok.shape != (3, rh, cw):
+                    raise RuntimeError(f'onverwachte vorm {blok.shape} voor {url}')
+                tijdelijk = tegel.with_suffix('.tmp')
+                with rasterio.open(tijdelijk, 'w', driver='GTiff', width=cw, height=rh, count=3, dtype='uint8',
+                                   crs=CRS, transform=from_origin(tb[0], tb[3], r, r),
+                                   compress='deflate', tiled=True, photometric='RGB') as ds:
+                    ds.write(blok)
+                tijdelijk.replace(tegel)
+                iets = iets or blok.max() > 0
+            else:
+                iets = True
+            mb = tegel.stat().st_size / 1e6
+            if mb >= 100:
+                raise RuntimeError(f'{tegel} is {mb:.0f} MB; maak MAX_PX kleiner')
+            max_mb = max(max_mb, mb)
+            for band in bronnen:
+                bronnen[band].append(
+                    f'<SimpleSource><SourceFilename relativeToVRT="1">{map_tegels.name}/{tegel.name}</SourceFilename>'
+                    f'<SourceBand>{band}</SourceBand><SrcRect xOff="0" yOff="0" xSize="{cw}" ySize="{rh}"/>'
+                    f'<DstRect xOff="{c0}" yOff="{r0}" xSize="{cw}" ySize="{rh}"/></SimpleSource>')
+    if not iets:
+        raise RuntimeError(f'{soort} {jaar}: alle pixels zijn 0, de download is leeg')
+    kleur = {1: 'Red', 2: 'Green', 3: 'Blue'}
+    banden = ''.join(f'<VRTRasterBand dataType="Byte" band="{k}"><ColorInterp>{kleur[k]}</ColorInterp>'
+                     + ''.join(v) + '</VRTRasterBand>' for k, v in bronnen.items())
+    srs = rasterio.crs.CRS.from_string(CRS).to_wkt()
+    pad.write_text(f'<VRTDataset rasterXSize="{w}" rasterYSize="{h}"><SRS>{html.escape(srs)}</SRS>'
+                   f'<GeoTransform>{minx!r}, {r!r}, 0, {maxy!r}, 0, {-r!r}</GeoTransform>{banden}</VRTDataset>',
+                   encoding='utf-8')
+    info = {
+        'service': b['url'], 'laag': b['laag'], 'crs': CRS,
+        'bbox_rd': [minx, miny, maxx, maxy], 'resolutie_m': r, 'pixels': [w, h],
+        'formaat_bron': 'image/jpeg (WMS GetMap), per verzoek een GeoTIFF-tegel, samengevoegd met een .vrt',
+        'tegels': len(urls), 'tegels_overgeslagen_geen_vlak': overgeslagen, 'grootste_tegel_mb': round(max_mb, 1),
+        'gebied': GEBIED['naam'],
+        'opnameperiode_metadata': ' t/m '.join(OPNAME[jaar][soort][0]),
+        'metadata_uuid': OPNAME[jaar][soort][1],
+        'gedownload_utc': datetime.now(timezone.utc).isoformat(timespec='seconds'),
+        'getmap_urls': urls,
+    }
+    info_pad.write_text(json.dumps(info, indent=2, ensure_ascii=False), encoding='utf-8')
+    print(f'  {soort} {jaar}: {len(urls)} tegels ({overgeslagen} overgeslagen, grootste {max_mb:.1f} MB) -> {pad}')
     return pad, info
 
 
@@ -552,7 +702,9 @@ def bereken(features, rgb_pad, cir_pad, ocv=False, licht=None):
     # buiten het vlak. OpenCV wordt alleen ingeladen als het nodig is, zodat
     # het script zonder --opencv ook werkt als OpenCV niet is geïnstalleerd.
     ocv_masker = None
-    if ocv:
+    if ocv and GEBIED is not None:
+        ocv_masker = 'per vlak'      # meetronde gemeente: zie groen_per_vlak
+    elif ocv:
         from groen_opencv import maak_groenmasker
         ocv_masker = maak_groenmasker(rgb.read())
     rijen = []
@@ -578,12 +730,12 @@ def bereken(features, rgb_pad, cir_pad, ocv=False, licht=None):
         if ocv_masker is not None:
             # Aandeel pixels in het vlak dat OpenCV groen vindt (0 = niets, 1 = alles).
             # Zonder pixels (vlak buiten de foto) blijft het leeg.
-            m = masker_in(ocv_masker, rgb, g)
+            m = groen_per_vlak(rgb, g) if GEBIED is not None else masker_in(ocv_masker, rgb, g)
             if licht is not None:
                 # Schaduwfilter: alleen pixels die in beide jaren licht zijn.
                 # We noteren ook welk deel van het vlak daardoor is weggelaten,
                 # zodat je ziet hoeveel van het vlak nog echt meetelt.
-                lv = masker_in(licht, rgb, g)
+                lv = licht_per_vlak(licht, rgb, g) if GEBIED is not None else masker_in(licht, rgb, g)
                 rij['ocv_schaduw'] = float(1 - lv.mean()) if lv.size else None
                 m = m[lv]
             rij['ocv_aandeel'] = float(m.mean()) if m.size else None
@@ -829,7 +981,8 @@ def collectie(bron_pad, meldingen, typen, prefix, drempels, infos, let_op):
             'drempels': {'klein_vlak_m2': dr.waarde(D, 'signaal', 'KLEIN_M2'),
                          'overlap_m2': dr.waarde(D, 'signaal', 'OVERLAP_M2'), **drempels},
             'drempels_melding': MELDING,
-            'bbox_epsg3857': list(BBOX_3857),
+            'bbox_epsg3857': GEBIED['bbox_epsg3857'] if GEBIED is not None else list(BBOX_3857),
+            **({'gebied': GEBIED['naam']} if GEBIED is not None else {}),
             'luchtfoto': infos,
             'software': {'shapely': shapely.__version__, 'rasterio': rasterio.__version__,
                          'GDAL': rasterio.__gdal_version__, 'numpy': np.__version__},
@@ -867,6 +1020,14 @@ def laad_ahn(map_data):
     if not (dsm_pad.exists() and dtm_pad.exists()):
         print(f'  LET OP: geen AHN in {map_ahn} (draai download_ahn.py); ahn_oordeel wordt "geen data".')
         return None
+    if dsm_pad.suffix == '.vrt':
+        # Meetronde gemeente: AHN in tegels. Niet alles in het geheugen; per vlak
+        # wordt alleen de uitsnede gelezen (zie ahn_meting).
+        a, b = rasterio.open(dsm_pad), rasterio.open(dtm_pad)
+        if (a.transform, a.shape) != (b.transform, b.shape):
+            raise RuntimeError('AHN: DSM en DTM liggen niet op hetzelfde raster')
+        info = json.loads(info_pad.read_text(encoding='utf-8')) if info_pad.exists() else {}
+        return {'dsm_ds': a, 'dtm_ds': b, 'transform': a.transform, 'info': info}
     with rasterio.open(dsm_pad) as a, rasterio.open(dtm_pad) as b:
         if (a.transform, a.shape) != (b.transform, b.shape):
             raise RuntimeError('AHN: DSM en DTM liggen niet op hetzelfde raster')
@@ -898,14 +1059,21 @@ def ahn_meting(f, ahn):
         return {**leeg_uit, 'ahn_reden': 'Geen AHN-bestanden (download_ahn.py).'}
     naar_rd = Transformer.from_crs(4326, 28992, always_xy=True)
     g = shapely.transform(shape(f['geometry']), lambda c: np.column_stack(naar_rd.transform(c[:, 0], c[:, 1])))
-    ndsm, transform = ahn['ndsm'], ahn['transform']
+    transform = ahn['transform']
+    vorm = ahn['ndsm'].shape if 'ndsm' in ahn else ahn['dsm_ds'].shape
     try:
         win = from_bounds(*g.bounds, transform=transform).round_offsets(op='floor').round_lengths(op='ceil')
-        win = win.intersection(Window(0, 0, ndsm.shape[1], ndsm.shape[0]))
+        win = win.intersection(Window(0, 0, vorm[1], vorm[0]))
     except rasterio.errors.WindowError:
         return {**leeg_uit, 'ahn_reden': 'Vlak ligt buiten het gedownloade AHN-gebied.'}
-    rijen, kolommen = win.toslices()
-    stuk = ndsm[rijen, kolommen]
+    if 'ndsm' in ahn:
+        rijen, kolommen = win.toslices()
+        stuk = ahn['ndsm'][rijen, kolommen]
+    else:
+        # Meetronde gemeente: alleen de uitsnede lezen, zelfde berekening als laad_ahn.
+        dsm, dtm = ahn['dsm_ds'].read(1, window=win), ahn['dtm_ds'].read(1, window=win)
+        geldig = (dsm < AHN_GEEN) & (dtm < AHN_GEEN)
+        stuk = np.where(geldig, dsm.astype(np.float64) - dtm.astype(np.float64), np.nan)
     binnen = ~geometry_mask([mapping(g)], out_shape=stuk.shape, transform=rasterio.windows.transform(win, transform),
                             all_touched=False)
     h = stuk[binnen]
@@ -1190,10 +1358,30 @@ def maak_meldingen_verschil(bron_pad, rijen, infos, jaar_oud, jaar_nieuw, prefix
 def gebied_medianen(paden, jaren):
     """Mediane NDVI en ExG over alle pixels van het testgebied, per jaar."""
     uit = {}
+    if GEBIED is not None:
+        return {j: {'exg': mediaan_stroken(paden[j, 'rgb'], exg), 'ndvi': mediaan_stroken(paden[j, 'cir'], ndvi)}
+                for j in jaren}
     for j in jaren:
         with rasterio.open(paden[j, 'rgb']) as a, rasterio.open(paden[j, 'cir']) as b:
             uit[j] = {'exg': float(np.nanmedian(exg(a.read()))), 'ndvi': float(np.nanmedian(ndvi(b.read())))}
     return uit
+
+
+# Meetronde gemeente: mediaan over alle pixels, per strook van 1000 rijen, met
+# een histogram van 0,0001 breed (de hele foto past niet in het geheugen).
+# Alleen informatie (metadata en venster).
+def mediaan_stroken(pad, functie, lo=-3.0, hi=3.0, breedte=1e-4):
+    n_bins = round((hi - lo) / breedte)
+    telling = np.zeros(n_bins, dtype=np.int64)
+    with rasterio.open(pad) as ds:
+        for y in range(0, ds.height, 1000):
+            v = functie(ds.read(window=Window(0, y, ds.width, min(1000, ds.height - y)))).ravel()
+            v = v[np.isfinite(v)]
+            idx = np.clip(((v - lo) / breedte).astype(np.int64), 0, n_bins - 1)
+            telling += np.bincount(idx, minlength=n_bins)
+    cum = np.cumsum(telling)
+    i = int(np.searchsorted(cum, cum[-1] / 2))
+    return float(lo + (i + 0.5) * breedte)
 
 
 # Schrijft de tabel met per vlak alle getallen naar een CSV-bestand.
@@ -1235,6 +1423,10 @@ def main():
                         help='standaard dashboard/meldingen_groen.geojson, '
                              'met --vergelijk dashboard/meldingen_groen_verschil.geojson')
     parser.add_argument('--data', default='data', help='map voor de luchtfoto-rasters en de CSV')
+    parser.add_argument('--csv', default=None, help='map voor de CSV (standaard --data)')
+    parser.add_argument('--gebied', default=None,
+                        help='GeoJSON met de gemeentegrens (meetronde gemeente): raster over de gemeente, '
+                             'opgeslagen als tegels met .vrt. Standaard het testgebied.')
     parser.add_argument('--zonder-cir', action='store_true', help='alleen RGB gebruiken')
     parser.add_argument('--vergelijk', type=int, nargs='+', metavar='JAAR',
                         help='vergelijk twee jaren (bijv. --vergelijk 2022 2023) en maak '
@@ -1250,11 +1442,13 @@ def main():
     dr.voeg_argumenten_toe(parser)
     args = parser.parse_args()
     stel_drempels_in(dr.laad(args.drempels, args.drempel))
+    if args.gebied:
+        stel_gebied_in(args.gebied, args.bestand)
     if args.vergelijk:
         return main_vergelijk(args, parser)
 
     uit = Path(args.uitvoer or 'dashboard/meldingen_groen.geojson')
-    csv_pad = Path(args.data) / STATS_CSV
+    csv_pad = Path(args.csv or args.data) / STATS_CSV
     # Veiligheid: nooit een bestaand uitvoerbestand overschrijven.
     for pad in (uit, csv_pad):
         if pad.exists():
@@ -1360,7 +1554,7 @@ def main_vergelijk(args, parser):
     standaard = ('dashboard/meldingen_groen_verschil.geojson' if (oud, nieuw) == OORSPRONKELIJK_PAAR
                  else f'dashboard/meldingen_groen_verschil_{oud}_{nieuw}.geojson')
     uit = Path(args.uitvoer or standaard)
-    csv_pad = Path(args.data) / f'groensignaal_{oud}_{nieuw}.csv'
+    csv_pad = Path(args.csv or args.data) / f'groensignaal_{oud}_{nieuw}.csv'
     for pad in (uit, csv_pad):
         if pad.exists():
             parser.error(f'{pad} bestaat al; verwijder het of kies een andere naam')
@@ -1415,10 +1609,17 @@ def main_vergelijk(args, parser):
         instelling = lees_drempels(D)
         if instelling['schaduwfilter']:
             from groen_opencv import maak_lichtmasker
-            with rasterio.open(paden[oud, 'rgb']) as a, rasterio.open(paden[nieuw, 'rgb']) as b:
-                licht = maak_lichtmasker(a.read(), b.read(), instelling['schaduw_v'])
-            print(f"  schaduwfilter OpenCV AAN (V < {instelling['schaduw_v']} in één van beide jaren telt niet mee): "
-                  f'{(1 - licht.mean()) * 100:.1f}% van het gebied weggelaten')
+            if GEBIED is not None:
+                # Meetronde gemeente: per vlak (licht_per_vlak), niet over de hele foto.
+                licht = {'oud': rasterio.open(paden[oud, 'rgb']), 'nieuw': rasterio.open(paden[nieuw, 'rgb']),
+                         'v': instelling['schaduw_v']}
+                print(f"  schaduwfilter OpenCV AAN (V < {instelling['schaduw_v']} in één van beide jaren telt niet mee), "
+                      'per vlak berekend (meetronde gemeente)')
+            else:
+                with rasterio.open(paden[oud, 'rgb']) as a, rasterio.open(paden[nieuw, 'rgb']) as b:
+                    licht = maak_lichtmasker(a.read(), b.read(), instelling['schaduw_v'])
+                print(f"  schaduwfilter OpenCV AAN (V < {instelling['schaduw_v']} in één van beide jaren telt niet mee): "
+                      f'{(1 - licht.mean()) * 100:.1f}% van het gebied weggelaten')
         else:
             print('  schaduwfilter OpenCV UIT')
 

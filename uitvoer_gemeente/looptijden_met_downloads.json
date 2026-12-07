@@ -1,0 +1,100 @@
+{
+  "gemeten_utc": "2026-12-07T12:13:31+00:00",
+  "modus": "met_downloads",
+  "computer": {
+    "processor": "AMD Ryzen 3 4300U with Radeon Graphics",
+    "kernen": 4,
+    "werkgeheugen_gb": 7.4,
+    "besturingssysteem": "Windows-11-10.0.26300-SP0",
+    "python": "3.12.10"
+  },
+  "aantal_objecten": 10582,
+  "seconden_per_stap": {
+    "download gemeentegrens": 0.2,
+    "download BGT": 359.1,
+    "download luchtfoto's (2026 en 2024, RGB en infrarood)": 711.6,
+    "download AHN": 258.3,
+    "maak_meldingen": 20.1,
+    "groensignaal 2026": 626.2,
+    "groensignaal 2024-2026": 979.1,
+    "maak_opencv_laag": 0.5,
+    "voeg_samen (1)": 0.9,
+    "voeg_samen (2)": 1.0,
+    "dashboard kopiëren": 0.1
+  },
+  "seconden_downloads": 1329.2,
+  "seconden_keten": 1627.8,
+  "seconden_totaal": 2957.7,
+  "objecten_per_minuut_keten": 390,
+  "objecten_per_minuut_totaal": 215,
+  "criterium_4": {
+    "eis": "1000 objecten in 5 minuten (200 per minuut)",
+    "keten": true,
+    "totaal": true
+  },
+  "meldingen": 463,
+  "signalen": 4248,
+  "grens": {
+    "gemeente": "IJsselstein (GM0353)",
+    "url": "https://api.pdok.nl/kadaster/bestuurlijkegebieden/ogc/v1/collections/gemeentegebied/items?f=json&identificatie=GM0353",
+    "opgehaald": "2026-12-07T11:24:16Z"
+  },
+  "bgt": {
+    "bron": "https://api.pdok.nl/lv/bgt/ogc/v1/collections/begroeidterreindeel/items",
+    "bbox_wgs84": [
+      4.978379117467194,
+      51.99123307748739,
+      5.07771755197112,
+      52.06114287197441
+    ],
+    "paginas": 41,
+    "opgehaald": "2026-12-07T11:24:19Z",
+    "features_api": 40400,
+    "dubbel_door_paginering": 0,
+    "niet_actueel_weggelaten": 21607,
+    "buiten_grens_weggelaten": 8211,
+    "aantal_objecten": 10582,
+    "kruist_de_grens": 174,
+    "dubbele_lokaal_id": 0,
+    "per_bronhouder": {
+      "G0353": 9824,
+      "L0001": 481,
+      "P0026": 140,
+      "L0002": 61,
+      "W0636": 26,
+      "G0331": 24,
+      "G0344": 14,
+      "G0335": 11,
+      "G0356": 1
+    },
+    "geometrie": {
+      "Polygon": 10582
+    }
+  },
+  "luchtfoto": {
+    "rgb_2026": {
+      "bestand": "luchtfoto_2026_orthoHR_rgb.vrt",
+      "tegels": 140,
+      "grootste_tegel_mb": 9.8,
+      "seconden": 158.9
+    },
+    "cir_2026": {
+      "bestand": "luchtfoto_2026_orthoHRIR_cir.vrt",
+      "tegels": 140,
+      "grootste_tegel_mb": 10.5,
+      "seconden": 224.5
+    },
+    "rgb_2024": {
+      "bestand": "luchtfoto_2024_orthoHR_rgb.vrt",
+      "tegels": 140,
+      "grootste_tegel_mb": 8.8,
+      "seconden": 166.4
+    },
+    "cir_2024": {
+      "bestand": "luchtfoto_2024_ortho25IR_cir.vrt",
+      "tegels": 140,
+      "grootste_tegel_mb": 9.7,
+      "seconden": 156.8
+    }
+  }
+}
