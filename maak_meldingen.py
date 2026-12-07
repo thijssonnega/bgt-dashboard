@@ -136,7 +136,16 @@ def afronden(geom, decimalen=7):
 # d = de ingelezen drempels.json (zie drempels.py). De signaaldrempels bepalen
 # welke signalen er komen; de meldingsdrempels bepalen per signaal of het de
 # strenge zeef haalt (veld haalt_meldingsdrempels).
-def maak_meldingen(pad, d=None):
+# gebied (meetronde gemeente): optioneel een GeoJSON met de gemeentegrens. Dan
+# is de rand voor "randobject" die grens in plaats van de rechthoek van het
+# testgebied. Zonder gebied verandert er niets.
+def lees_gebied_3857(gebied):
+    g = shapely.union_all([shape(f['geometry']) for f in json.loads(Path(gebied).read_bytes())['features']])
+    tr = Transformer.from_crs(4326, 3857, always_xy=True)
+    return shapely.transform(g, lambda c: np.column_stack(tr.transform(c[:, 0], c[:, 1])))
+
+
+def maak_meldingen(pad, d=None, gebied=None):
     d = d or dr.laad(stil=True)
     KLEIN_M2, OVERLAP_M2 = dr.waarde(d, 'signaal', 'KLEIN_M2'), dr.waarde(d, 'signaal', 'OVERLAP_M2')
     KLEIN_MELDING, OVERLAP_MELDING = dr.waarde(d, 'melding', 'KLEIN_M2'), dr.waarde(d, 'melding', 'OVERLAP_M2')
@@ -167,6 +176,11 @@ def maak_meldingen(pad, d=None):
     geoms_3857 = [projecteer(g, naar_3857) for g in geoms_4326]
     # De buitenrand van het testgebied, als lijn.
     bbox_grens = box(*BBOX_3857).boundary
+    gebied_3857 = None
+    if gebied:
+        # Meetronde gemeente: de gemeentegrens is de rand.
+        gebied_3857 = lees_gebied_3857(gebied)
+        bbox_grens = gebied_3857.boundary
 
     meldingen = []
 
@@ -333,7 +347,8 @@ def maak_meldingen(pad, d=None):
             'gegenereerd_utc': datetime.now(timezone.utc).isoformat(timespec='seconds'),
             'drempels': {'klein_vlak_m2': KLEIN_M2, 'overlap_m2': OVERLAP_M2},
             'drempels_melding': {'klein_vlak_m2': KLEIN_MELDING, 'overlap_m2': OVERLAP_MELDING},
-            'bbox_epsg3857': list(BBOX_3857),
+            'bbox_epsg3857': list(gebied_3857.bounds) if gebied else list(BBOX_3857),
+            **({'gebied': Path(gebied).name} if gebied else {}),
             'software': {'shapely': shapely.__version__, 'GEOS': shapely.geos_version_string},
             'let_op': 'Een melding is een signaal en geen vastgestelde fout. '
                       'Drempels zijn verkennende onderzoeksdrempels, geen BGT-normen.',
@@ -429,6 +444,9 @@ def main():
     parser.add_argument('--uitvoer', default='dashboard/meldingen.geojson')
     parser.add_argument('--vlakken', default=None,
                         help='uitvoer met alle BGT-vlakken (standaard: bgt_vlakken.geojson naast --uitvoer)')
+    parser.add_argument('--gebied', default=None,
+                        help='GeoJSON met de grens van het gebied (meetronde gemeente); '
+                             'dan is die grens de rand voor randobject. Standaard de rechthoek van het testgebied.')
     dr.voeg_argumenten_toe(parser)
     args = parser.parse_args()
     # Drempels inlezen (en eventuele --drempel-aanpassingen) vóór er iets gebeurt.
@@ -440,7 +458,7 @@ def main():
     for pad in (uit, uit_vlakken):
         if pad.exists():
             parser.error(f'{pad} bestaat al; verwijder het of kies een andere naam')
-    resultaat = maak_meldingen(args.bestand, d)
+    resultaat = maak_meldingen(args.bestand, d, args.gebied)
     vlakken = maak_vlakken(args.bestand)
     uit.parent.mkdir(parents=True, exist_ok=True)
     uit_vlakken.parent.mkdir(parents=True, exist_ok=True)

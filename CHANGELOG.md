@@ -1,5 +1,13 @@
 # Wijzigingen
 
+## Meetronde gemeente (07-12-2026, branch `feature/gemeente-meetronde`)
+
+De keten is gedraaid voor de hele gemeente IJsselstein: 10.582 begroeide terreindelen binnen grens GM0353, uit de PDOK OGC API. Dit is een meting, geen nieuw product, en er zijn geen drempels aangepast. Zie `docs/meetronde_gemeente.md`.
+- **Criterium 4 gehaald:** de keten verwerkt 527 objecten per minuut (laptop, Ryzen 3 4300U, 7,4 GB). Met downloads zijn dat er 215 per minuut; de eis is 200.
+- **4.248 signalen, waarvan 463 meldingen.** De 11 meldingen van het testgebied komen allemaal terug. Er zijn geen nieuwe soorten fouten; de hoog-controles vinden nog steeds niets.
+- **Code (alleen met `--gebied`):** luchtfoto en AHN in tegels met een `.vrt`; OpenCV, schaduwfilter en AHN per vlak. Zonder de nieuwe opties is de uitvoer voor het testgebied gelijk (gecontroleerd).
+- **Nieuwe scripts:** `meetronde_gemeente.py` en `steekproef_gemeente.py`. De downloads staan in `data_gemeente/`, dat in `.gitignore` staat.
+
 ## Ronde 7 (07-12-2026): definitieve beoordeling en HR-proef (niet ingevoerd)
 
 **Definitieve beoordeling.** `data/beoordelingen_2026-12-07.csv`: 24 beoordelingen door Thijs Sonnega, met notities (dashboard-export, daarna aangevuld: G-0034 toegevoegd, notities bij G-0015, G-0033 en de X-signalen achteraf op basis van een mondelinge toelichting). Die vervangt `data/beoordelingen_2026-11-30.csv` als bron; het oude bestand blijft staan voor de geschiedenis.

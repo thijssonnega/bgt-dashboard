@@ -33,6 +33,11 @@
 #   python download_ahn.py
 #   python download_ahn.py --opnieuw
 #   python download_ahn.py --ahn-versie AHN6 --opnieuw
+#
+# MEETRONDE GEMEENTE (--gebied, --werkset, --uitmap): de WCS geeft geen raster
+# voor de hele gemeente in één keer. Dan wordt per tegel van 1 x 1 km
+# opgehaald (alleen tegels waar een BGT-vlak van de werkset in ligt), met een
+# .vrt per laag die de tegels samenvoegt. Zonder --gebied verandert er niets.
 # =============================================================================
 import argparse
 import html
@@ -51,6 +56,7 @@ import rasterio
 import shapely
 from pyproj import Transformer
 from shapely.geometry import box, shape
+from shapely.strtree import STRtree
 
 from maak_meldingen import BBOX_3857
 
@@ -145,14 +151,72 @@ def haal(coverage, bbox, doel, pogingen=3):
     raise SystemExit(f'FOUT: AHN-download mislukt na {pogingen} pogingen ({coverage}).\n  {url}\n  {laatste}')
 
 
+# Meetronde gemeente: tegels van TEGEL_M x TEGEL_M meter, alleen waar een
+# BGT-vlak ligt. Geeft (aantal tegels, overgeslagen, grootste tegel in MB, urls).
+TEGEL_M = 1000
+AHN_GEEN_WAARDE = 3.4028234663852886e+38
+
+
+def haal_tegels(coverage, vrt, werkset, gebied):
+    naar_rd = Transformer.from_crs(4326, 28992, always_xy=True)
+    rd = lambda g: shapely.transform(g, lambda c: np.column_stack(naar_rd.transform(c[:, 0], c[:, 1])))
+    vlakken = [rd(shape(f['geometry'])) for f in json.loads(Path(werkset).read_bytes())['features']]
+    grens = rd(shapely.union_all([shape(f['geometry']) for f in json.loads(Path(gebied).read_bytes())['features']]))
+    boom = STRtree([v.buffer(RAND_M) for v in vlakken])
+    x0, y0, x1, y1 = shapely.union_all([box(*grens.bounds)] + [box(*v.bounds) for v in vlakken]).bounds
+    x0, y0 = math.floor((x0 - RAND_M) / TEGEL_M) * TEGEL_M, math.floor((y0 - RAND_M) / TEGEL_M) * TEGEL_M
+    x1, y1 = math.ceil((x1 + RAND_M) / TEGEL_M) * TEGEL_M, math.ceil((y1 + RAND_M) / TEGEL_M) * TEGEL_M
+    map_tegels = vrt.parent / f'tegels_{vrt.stem}'
+    map_tegels.mkdir(parents=True, exist_ok=True)
+    w, h = round((x1 - x0) / RES), round((y1 - y0) / RES)
+    bronnen, urls, overgeslagen, max_mb = [], [], 0, 0.0
+    for ty in range(y0, y1, TEGEL_M):
+        for tx in range(x0, x1, TEGEL_M):
+            tb = (tx, ty, tx + TEGEL_M, ty + TEGEL_M)
+            if not len(boom.query(box(*tb))):
+                overgeslagen += 1
+                continue
+            tegel = map_tegels / f't_{tx}_{ty}.tif'
+            if not tegel.exists():
+                tijdelijk = tegel.with_suffix('.tmp')
+                urls.append(haal(coverage, tb, tijdelijk))
+                tijdelijk.replace(tegel)
+            with rasterio.open(tegel) as ds:
+                c0, r0 = round((ds.bounds.left - x0) / RES), round((y1 - ds.bounds.top) / RES)
+                cw, rh, dtype = ds.width, ds.height, ds.dtypes[0]
+            max_mb = max(max_mb, tegel.stat().st_size / 1e6)
+            if max_mb >= 100:
+                raise SystemExit(f'FOUT: {tegel} is {max_mb:.0f} MB; maak TEGEL_M kleiner')
+            bronnen.append(f'<SimpleSource><SourceFilename relativeToVRT="1">{map_tegels.name}/{tegel.name}</SourceFilename>'
+                           f'<SourceBand>1</SourceBand><SrcRect xOff="0" yOff="0" xSize="{cw}" ySize="{rh}"/>'
+                           f'<DstRect xOff="{c0}" yOff="{r0}" xSize="{cw}" ySize="{rh}"/></SimpleSource>')
+    srs = rasterio.crs.CRS.from_epsg(28992).to_wkt()
+    vrt.write_text(f'<VRTDataset rasterXSize="{w}" rasterYSize="{h}"><SRS>{html.escape(srs)}</SRS>'
+                   f'<GeoTransform>{x0!r}, {RES!r}, 0, {y1!r}, 0, {-RES!r}</GeoTransform>'
+                   f'<VRTRasterBand dataType="Float32" band="1"><NoDataValue>{AHN_GEEN_WAARDE!r}</NoDataValue>'
+                   + ''.join(bronnen) + '</VRTRasterBand></VRTDataset>', encoding='utf-8')
+    print(f'  {coverage}: {len(bronnen)} tegels van {TEGEL_M} m ({overgeslagen} zonder vlak overgeslagen, '
+          f'grootste {max_mb:.1f} MB) -> {vrt}')
+    return {'tegels': len(bronnen), 'overgeslagen': overgeslagen, 'grootste_tegel_mb': round(max_mb, 1),
+            'bbox_rd': [x0, y0, x1, y1]}, urls
+
+
 def main():
     parser = argparse.ArgumentParser(description='Download AHN DSM en DTM (0,5 m) bij PDOK voor de proef.')
     parser.add_argument('--opnieuw', action='store_true', help='ook ophalen als de bestanden al bestaan')
     parser.add_argument('--ahn-versie', default=STANDAARD_VERSIE,
                         help=f'welke AHN-versie (standaard {STANDAARD_VERSIE}); PDOK moet die als actuele AHN leveren')
+    parser.add_argument('--gebied', default=None, help='meetronde gemeente: GeoJSON met de gemeentegrens (tegels + .vrt)')
+    parser.add_argument('--werkset', default=None, help='meetronde gemeente: de BGT-werkset (bepaalt welke tegels)')
+    parser.add_argument('--uitmap', default=None, help='map voor de AHN-bestanden (standaard data/ahn)')
     args = parser.parse_args()
+    if bool(args.gebied) != bool(args.werkset):
+        parser.error('--gebied en --werkset horen bij elkaar')
+    global UITMAP
+    UITMAP = Path(args.uitmap) if args.uitmap else UITMAP
     versie = args.ahn_versie.upper().replace(' ', '')
-    paden = {k: UITMAP / f'{versie.lower()}_{k}_05m.tif' for k in COVERAGES}
+    ext = 'vrt' if args.gebied else 'tif'
+    paden = {k: UITMAP / f'{versie.lower()}_{k}_05m.{ext}' for k in COVERAGES}
     info_versie = UITMAP / f'{versie.lower()}_info.json'
     actief = UITMAP / 'ahn_info.json'
 
@@ -180,9 +244,18 @@ def main():
         raise SystemExit(f'FOUT: PDOK levert nu {versie_pdok}, niet {versie}. Niets gedownload. '
                          f'Probeer het opnieuw als {versie} de actuele AHN bij PDOK is.')
     UITMAP.mkdir(parents=True, exist_ok=True)
-    bbox, bron = gebied()
-    print(f'{versie} ophalen voor {bron}: RD {bbox}')
-    urls = {k: haal(c, bbox, paden[k]) for k, c in COVERAGES.items()}
+    tegels = None
+    if args.gebied:
+        bron = f'alle BGT-vlakken van {Path(args.werkset).name} (gemeente {Path(args.gebied).name}), in tegels'
+        print(f'{versie} ophalen voor {bron}')
+        tegels, urls = {}, {}
+        for k, c in COVERAGES.items():
+            tegels[k], urls[k] = haal_tegels(c, paden[k], args.werkset, args.gebied)
+        bbox = tegels['dsm']['bbox_rd']
+    else:
+        bbox, bron = gebied()
+        print(f'{versie} ophalen voor {bron}: RD {bbox}')
+        urls = {k: haal(c, bbox, paden[k]) for k, c in COVERAGES.items()}
     info = {
         'ahn_versie': versie,
         'inwinperiode_metadata': ' t/m '.join(periode) if periode else 'onbekend',
@@ -190,11 +263,13 @@ def main():
         'service': WCS, 'coverages': COVERAGES, 'bbox_rd': list(bbox), 'gebied': bron, 'resolutie_m': RES,
         'gedownload_utc': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'urls': urls,
         'bestanden': {k: p.name for k, p in paden.items()},
+        **({'tegels': tegels} if tegels else {}),
     }
     for doel in (info_versie, actief):
         doel.write_text(json.dumps(info, indent=2, ensure_ascii=False), encoding='utf-8')
     for k, p in paden.items():
-        print(f'  {k}: {p.relative_to(MAP)} ({p.stat().st_size / 1e6:.1f} MB)')
+        if not args.gebied:
+            print(f'  {k}: {p.relative_to(MAP)} ({p.stat().st_size / 1e6:.1f} MB)')
     print(f"  inwinperiode volgens PDOK-metadata: {info['inwinperiode_metadata']}")
 
 

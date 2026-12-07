@@ -1,0 +1,32 @@
+1902 meldingen uit 10582 objecten -> C:\Users\monic\OneDrive\Downloads\BGT_dashboard (1)\BGT_dashboard\uitvoer_gemeente\dashboard\meldingen.geojson
+     0  ongeldige_geometrie
+     0  overlap
+     0  dubbele_geometrie
+     0  dubbel_lokaal_id
+     0  leeg_basisveld
+     0  waarde_buiten_domein
+   279  plus_onbekend
+   712  klein_vlak
+   176  randobject
+   735  open_ruimte
+10582 BGT-vlakken -> C:\Users\monic\OneDrive\Downloads\BGT_dashboard (1)\BGT_dashboard\uitvoer_gemeente\dashboard\bgt_vlakken.geojson
+   335  bosplantsoen
+  4136  heesters
+  4825  gras- en kruidachtigen
+   248  planten
+    61  bodembedekkers
+     1  struikrozen
+   279  plus onbekend
+   411  grasland agrarisch
+   141  grasland overig
+    23  bouwland
+     1  braakliggend
+     8  fruitteelt
+     6  gemengd bos
+     1  griend en hakhout
+     1  hoogstam boomgaarden
+    12  houtwal
+     1  laagstam boomgaarden
+    67  loofbos
+    12  rietland
+    13  struiken

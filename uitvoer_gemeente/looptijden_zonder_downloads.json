@@ -1,0 +1,33 @@
+{
+  "gemeten_utc": "2026-12-07T12:33:54+00:00",
+  "modus": "zonder_downloads",
+  "computer": {
+    "processor": "AMD Ryzen 3 4300U with Radeon Graphics",
+    "kernen": 4,
+    "werkgeheugen_gb": 7.4,
+    "besturingssysteem": "Windows-11-10.0.26300-SP0",
+    "python": "3.12.10"
+  },
+  "aantal_objecten": 10582,
+  "seconden_per_stap": {
+    "maak_meldingen": 19.1,
+    "groensignaal 2026": 395.6,
+    "groensignaal 2024-2026": 787.4,
+    "maak_opencv_laag": 0.4,
+    "voeg_samen (1)": 0.7,
+    "voeg_samen (2)": 0.8,
+    "dashboard kopiëren": 0.1
+  },
+  "seconden_downloads": 0,
+  "seconden_keten": 1204.3,
+  "seconden_totaal": 1204.6,
+  "objecten_per_minuut_keten": 527,
+  "objecten_per_minuut_totaal": 527,
+  "criterium_4": {
+    "eis": "1000 objecten in 5 minuten (200 per minuut)",
+    "keten": true,
+    "totaal": true
+  },
+  "meldingen": 463,
+  "signalen": 4248
+}
