@@ -1,6 +1,6 @@
 # Samenvatting sprint 6: BGT-meldingen dashboard IJsselstein
 
-Bronmateriaal voor het toetsrapport, het advies en de handleiding. Alles hieronder komt uit de code, de data, `README.md`, `CHANGELOG.md`, `drempels.json`, `data/beoordelingen_2026-12-07.csv` en `docs/proef_hr_cir.md` (branch `feature/hr-cir-proef`) (stand: 07-12-2026; bijgewerkt voor ronde 7, definitieve beoordeling en HR-proef). Wat in geen van die bronnen staat, is als **onbekend** aangegeven.
+Bronmateriaal voor het toetsrapport, het advies en de handleiding. Alles hieronder komt uit de code, de data, `docs/README_technisch.md` (de vroegere `README.md`), `CHANGELOG.md`, `drempels.json`, `data/beoordelingen_2026-12-07.csv` en `docs/proef_hr_cir.md` (branch `feature/hr-cir-proef`) (stand: 07-12-2026; bijgewerkt voor ronde 7, definitieve beoordeling en HR-proef). Wat in geen van die bronnen staat, is als **onbekend** aangegeven.
 
 Begrippen:
 - **Signaal** = alles wat de controles vinden. Staat in de meldingsbestanden en heeft een vast ID (M-, G-, V-, W-, X-, Y-).
@@ -166,7 +166,7 @@ Het nieuwe percentage valt samen met de strengste rekenwijze van 30-11 ("onzeker
 **1 terecht (X-0012), 12 onterecht**: X-0001 t/m X-0011 en X-0013.
 - **Onterecht, 11×** (X-0001 t/m X-0007, X-0009 t/m X-0011, X-0013): "onterecht: nog gewoon groen, alleen minder groen, geen mutatie".
 - **Onterecht, X-0008:** "onterecht: BGT al bijgewerkt (21-08-2025)". Dat klopt met `tijdstip_registratie` van het vlak.
-- **Terecht, X-0012:** "terecht: speelplek onder bomen, BGT zegt groen". Volgens de README lag de speelplek er in 2023 al (Y-0024) en lag hij in 2024 onder dicht bladerdak. Het signaal wijst dus een echte afwijking tussen BGT en terrein aan, maar die is niet in 2024–2026 ontstaan.
+- **Terecht, X-0012:** "terecht: speelplek onder bomen, BGT zegt groen". Volgens de technische README lag de speelplek er in 2023 al (Y-0024) en lag hij in 2024 onder dicht bladerdak. Het signaal wijst dus een echte afwijking tussen BGT en terrein aan, maar die is niet in 2024–2026 ontstaan.
 - **X-0012** ligt op vlak `G0353.ebe43ca49d3f46f7a410ad2fc3cd062f` (gras- en kruidachtigen). Op dat vlak ligt geen signaal mogelijk verhard: ExG 13% en NDVI 31% groen in 2026, terwijl daarvoor beide onder 20% moeten zijn.
 - **Toetsset:** X-0001 en X-0008 tellen niet mee in de eindtoets, omdat ze gebruikt zijn om VERANDERING_DREMPEL te kiezen (CHANGELOG ronde 1). Zonder die twee: 1 terecht, 10 onterecht.
 
@@ -213,7 +213,7 @@ De indeling in oorzaken is samengevat uit de vrije tekst. De letterlijke notitie
 
 **Groen afgenomen telt terecht niet meer mee**
 - Van de 13 signalen groen afgenomen zijn er 12 onterecht beoordeeld en 1 terecht (X-0012). Bij 11 van de 12 onterechte is het vlak nog groen, alleen minder groen; bij X-0008 was de BGT al bijgewerkt (21-08-2025). Dat bevestigt het besluit van ronde 4: snoei, seizoen en schaduw zijn geen BGT-mutaties.
-- De foto's verschillen per jaar in bladstand: 2025 is bladloos, 2026 in blad, 2024 een donkere opname (README, tabel "Welke luchtfotojaren zijn bladloos of in blad?").
+- De foto's verschillen per jaar in bladstand: 2025 is bladloos, 2026 in blad, 2024 een donkere opname (technische README, tabel "Welke luchtfotojaren zijn bladloos of in blad?").
 - OpenCV was het bij 7 van de 12 meldingen groen afgenomen oneens met ExG en NDVI (ronde 3).
 - Het ene terechte geval (X-0012, speelplek onder bomen) wordt sinds ronde 4 nergens meer als melding gevonden.
 
@@ -229,7 +229,7 @@ De indeling in oorzaken is samengevat uit de vrije tekst. De letterlijke notitie
 **OpenCV helpt niet als filter**
 - OpenCV bevestigt alle 11 huidige meldingen, ook de 6 die als onterecht zijn beoordeeld.
 - Met het OpenCV-filter blijven er dus 11 van de 11 over; het filter haalt geen enkele foute melding weg.
-- OpenCV (HSV) en ExG gebruiken allebei de kleur van dezelfde RGB-foto (README, "Waarom geen 2 van 3").
+- OpenCV (HSV) en ExG gebruiken allebei de kleur van dezelfde RGB-foto (technische README, "Waarom geen 2 van 3").
 
 **Wat AHN oplevert**
 - Met AHN_MIN_AANDEEL 0,30 krijgen 1 van de 6 onterechte (G-0023) en 3 van de 5 terechte meldingen (G-0015, G-0033, G-0034) "begroeiing aanwezig".
@@ -252,7 +252,7 @@ De indeling in oorzaken is samengevat uit de vrije tekst. De letterlijke notitie
 - Alle rasters zijn opgevraagd op **0,25 m**, 4005 × 2470 px, EPSG:28992, als 8-bit JPEG via WMS en samengevoegd tot GeoTIFF.
 - De bron-RGB (orthoHR) is 5–8 cm.
 
-| Jaar | RGB-laag | Opnameperiode RGB (metadata) | CIR-laag | Opnameperiode CIR (metadata) | Conditie op de foto (README) |
+| Jaar | RGB-laag | Opnameperiode RGB (metadata) | CIR-laag | Opnameperiode CIR (metadata) | Conditie op de foto (technische README) |
 | --- | --- | --- | --- | --- | --- |
 | 2022 | 2022_orthoHR | 01-01 t/m 01-06-2022 | 2022_ortho25IR (25 cm) | 15-05 t/m 15-08-2022 | RGB bladloos, CIR in blad |
 | 2023 | 2023_orthoHR | 01-01 t/m 01-06-2023 | 2023_ortho25IR (25 cm) | 15-05 t/m 15-08-2023 | RGB in blad (licht, jong blad), CIR in blad |
@@ -281,10 +281,10 @@ Het exacte vliegmoment per plek is **onbekend**: de metadata noemt alleen de per
 ## 8. Beperkingen
 
 - **Weinig beoordelingen:** 11 beoordeelde meldingen en 13 beoordeelde signalen groen afgenomen, door één beoordelaar. Een deel van de notities en G-0034 zijn achteraf aangevuld (zie §5). Alle conclusies in §6 berusten daarop.
-- **Scheve foto's:** of de luchtfoto's true ortho zijn, staat niet in de code of de documentatie. Scheefstand van gebouwen en bomen is niet gemeten: **onbekend**. Wel gecontroleerd: zonder verschuiving van het raster is het contrast tussen binnen en buiten de BGT-vlakken het grootst (README).
+- **Scheve foto's:** of de luchtfoto's true ortho zijn, staat niet in de code of de documentatie. Scheefstand van gebouwen en bomen is niet gemeten: **onbekend**. Wel gecontroleerd: zonder verschuiving van het raster is het contrast tussen binnen en buiten de BGT-vlakken het grootst (technische README).
 - **Resolutie:**
   - Alles wordt op 0,25 m geanalyseerd, terwijl de RGB-bron 5–8 cm is. Dat is nodig omdat het infrarood van 2022–2024 alleen 25 cm is.
-  - Smalle stroken langs gevels krijgen randpixels van dak of stoep (README).
+  - Smalle stroken langs gevels krijgen randpixels van dak of stoep (technische README).
   - De OpenCV-opening van 3 × 3 is ±75 × 75 cm.
 - **Verschil in jaar tussen AHN en luchtfoto:** AHN4 (2019–2022) is 4 tot 6 jaar ouder dan de luchtfoto van 2026. Een struik die daarna is weggehaald, staat er in AHN nog wel. AHN4 is in het bladloze seizoen ingewonnen. Waar de DTM geen meting heeft (onder gebouwen, overkappingen, soms dichte begroeiing), ontbreekt de nDSM; bij G-0023 en G-0033 heeft ongeveer 55–60% van het vlak een meting. Hoogte zegt ook niet of iets groen is (schuur, muur, auto).
 - **Verder in de code en documentatie:**
@@ -304,7 +304,7 @@ Het exacte vliegmoment per plek is **onbekend**: de metadata noemt alleen de per
     - Alle drempels zijn verkennend, geen BGT-normen.
   - **Dashboard:**
     - Beoordelingen worden alleen in de eigen browser bewaard (export/import). Er is geen gedeelde opslag of gebruikersbeheer.
-    - De PDOK-achtergrondtegels zijn niet getest in de omgeving waarin het eerste prototype is gebouwd (README, "Beperkingen").
+    - De PDOK-achtergrondtegels zijn niet getest in de omgeving waarin het eerste prototype is gebouwd (technische README, "Beperkingen").
 
 ---
 
@@ -315,7 +315,7 @@ Het exacte vliegmoment per plek is **onbekend**: de metadata noemt alleen de per
 - De lijst groene BGT-klassen laten bevestigen door de gemeente (vooral bouwland, duin, moeras, kwelder).
 - Waarom KLEIN_M2 = 2, MIN_PIXELS = 64, de OpenCV-kaartgrens 0,10 en de HSV-grenzen: navragen.
 - Nakijken of G-0015 en G-0033 groen hadden dat na de AHN4-opname is weggehaald.
-- AHN opnieuw toetsen met een AHN die even oud is als de luchtfoto (AHN6 zodra die voor IJsselstein bij PDOK staat) en met meer beoordeelde meldingen: `python download_ahn.py --ahn-versie AHN6 --opnieuw`, dan `python bouw_dashboard.py --ahn-versie AHN6`, dan `python vergelijk_ahn.py <export>.csv` (zie README). `download_ahn.py` stopt als PDOK nog niet die versie levert.
+- AHN opnieuw toetsen met een AHN die even oud is als de luchtfoto (AHN6 zodra die voor IJsselstein bij PDOK staat) en met meer beoordeelde meldingen: `python download_ahn.py --ahn-versie AHN6 --opnieuw`, dan `python bouw_dashboard.py --ahn-versie AHN6`, dan `python vergelijk_ahn.py <export>.csv` (zie de technische README). `download_ahn.py` stopt als PDOK nog niet die versie levert.
 - Nagaan waarom G-0007, G-0020 en G-0031 op de luchtfoto vrijwel geen groen tonen, terwijl ze volgens de beoordeling nog groen zijn (ook op 8 cm 0–9%).
 - X-0012 (terecht) heeft geen signaal mogelijk verhard (ExG 13%, NDVI 31%): een vlak dat maar gedeeltelijk niet groen is, wordt met de huidige verhard-check gemist.
 - Het OpenCV-schaduwfilter (V = 60) is mogelijk te streng voor de PDOK-foto's.
