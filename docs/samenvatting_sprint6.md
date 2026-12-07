@@ -1,6 +1,6 @@
 # Samenvatting sprint 6: BGT-meldingen dashboard IJsselstein
 
-Bronmateriaal voor het toetsrapport, het advies en de handleiding. Alles hieronder komt uit de code, de data, `README.md`, `CHANGELOG.md`, `drempels.json` en `data/beoordelingen_2026-11-30.csv` (stand: commit `e13c366`, 30-11-2026; bijgewerkt voor ronde 6, AHN als informatie). Wat in geen van die bronnen staat, is als **onbekend** aangegeven.
+Bronmateriaal voor het toetsrapport, het advies en de handleiding. Alles hieronder komt uit de code, de data, `README.md`, `CHANGELOG.md`, `drempels.json`, `data/beoordelingen_2026-12-07.csv` en `docs/proef_hr_cir.md` (branch `feature/hr-cir-proef`) (stand: 07-12-2026; bijgewerkt voor ronde 7, definitieve beoordeling en HR-proef). Wat in geen van die bronnen staat, is als **onbekend** aangegeven.
 
 Begrippen:
 - **Signaal** = alles wat de controles vinden. Staat in de meldingsbestanden en heeft een vast ID (M-, G-, V-, W-, X-, Y-).
@@ -17,14 +17,13 @@ Begrippen:
 | 2 | 30-11-2026 | OpenCV-groenherkenning (HSV, uit DMG 1/2) per BGT-vlak als extra informatie in de CSV's; schaduwfilter; daarna kaartlaag "Groen volgens OpenCV (beta)" in het dashboard (`maak_opencv_laag.py`) | Groenherkenning uit DMG 1/2 koppelen aan het dashboard, zonder invloed op de meldingen | 24 (353) → 24 (353) |
 | 3 | 30-11-2026 | Veld `opencv_oordeel` per groensignaal (bevestigd / oneens / geen waarde; bij tegenstrijdig: eens met ExG / NDVI / geen van beide); vinkje "Alleen meldingen die OpenCV bevestigt" | Laten zien of OpenCV hetzelfde ziet als ExG en NDVI; uitdrukkelijk geen "2 van 3"-stemming | 24 (353) → 24 (353) |
 | 4 | 30-11-2026 | Groen afgenomen midden → info (telt niet meer); mogelijk verhard alleen als de BGT-klasse groen is; informatieveld `eerder_groen` (2024); onderbouwing VERANDERING_DREMPEL vervalt | Handmatige beoordeling: de 12 meldingen groen afgenomen waren snoei, seizoen en schaduw, geen BGT-mutaties (zie CHANGELOG ronde 4) | 24 (353) → **11 (353)** |
-| 5 | 30-11-2026 | AHN-proef: `download_ahn.py`, nDSM per vlak, veld `ahn_oordeel`, vinkje "Alleen meldingen zonder begroeiing volgens AHN (proef)", `vergelijk_ahn.py` | Beoordeling van de 11 meldingen: 5 terecht, 3 onzeker, 3 fout; mogelijk door struiken/donker groen met hoogte | 11 (353) → 11 (353); met AHN-vinkje 7 |
+| 5 | 30-11-2026 | AHN-proef: `download_ahn.py`, nDSM per vlak, veld `ahn_oordeel`, vinkje "Alleen meldingen zonder begroeiing volgens AHN (proef)", `vergelijk_ahn.py` | Beoordeling van de 11 meldingen (30-11): 5 terecht, 3 onzeker, 3 fout; mogelijk door struiken/donker groen met hoogte | 11 (353) → 11 (353); met AHN-vinkje 7 |
 | 6 | 30-11-2026 | AHN van proeffilter naar informatie: AHN-vinkje weggehaald; detailpaneel toont AHN-oordeel, aandeel, mediaanhoogte, versie en inwinperiode; drempels gemarkeerd als "proef, niet in gebruik als filter"; `download_ahn.py --ahn-versie` | De AHN-proef filterde 2 terechte meldingen weg en maar 1 foute | 11 (353) → 11 (353) |
+| 7 | 07-12-2026 | Definitieve beoordeling (`data/beoordelingen_2026-12-07.csv`, met notities); HR-proef (NDVI en ExG op 8 cm, branch `feature/hr-cir-proef`), **niet ingevoerd**. Code en meldingen ongewijzigd | Beoordeling afronden; nagaan of de 25 cm-resolutie de foute meldingen verklaart | 11 (353) → 11 (353) |
 
 Wat er in ronde 4 wegviel (24 → 11): 12 × groen afgenomen (nu info) en M-0005 (plus-kenmerk onbekend). M-0005 telde alleen mee doordat X-0001 op hetzelfde vlak lag.
 
 In elke ronde bleven de ID's, typen, lokaal_id's, toelichtingen en geometrieën van alle 353 signalen gelijk. Dat is na elke ronde gecontroleerd tegen de vorige commit. Alleen de ernst van groen afgenomen veranderde: in ronde 1 van laag naar midden, in ronde 4 van midden naar info.
-
-Ronde 1 koos "regel B in plaats van regel A". Wat regel A inhield: **onbekend** (de eerdere uitwerking is verloren gegaan; zie CHANGELOG).
 
 ---
 
@@ -130,35 +129,73 @@ Met en zonder OpenCV-groenherkenning (`--zonder-opencv`) zijn de meldingen gelij
 
 ## 5. Beoordeling
 
-**Bron:** `data/beoordelingen_2026-11-30.csv`, een dashboard-export van 30-11-2026 (11:12–11:23 UTC). De beoordelingen zijn gedaan vóór de AHN-check (ronde 5). In de export heet "fout" "onterecht". De kolom notitie is bij alle beoordelingen leeg, dus de oorzaak is **onbekend**. Wie beoordeelde (kolom `door`) is ook niet ingevuld.
+**Bron:** `data/beoordelingen_2026-12-07.csv`, een dashboard-export van 07-12-2026 (08:12–08:57 UTC).
+- **Inhoud:** 23 beoordelingen: 10 van de 11 meldingen mogelijk verhard en alle 13 signalen groen afgenomen.
+- **G-0034** staat niet in de export. Het oordeel "terecht" is apart doorgegeven (07-12-2026) en hieronder meegeteld.
+- **Notities** staan bij 8 van de 10 G-beoordelingen. Bij groen afgenomen zijn ze leeg.
+- **Beoordelaar:** wie beoordeelde (kolom `door`) is niet ingevuld.
+- **"fout" heet in de export "onterecht".**
+- **Vervangt** `data/beoordelingen_2026-11-30.csv` (13 beoordelingen, zonder notities, vóór de AHN-check). Dat bestand blijft staan voor de geschiedenis. Het oordeel van 30-11 staat ter vergelijking in de tabel.
 
-| ID | Soort | Melding nu? | Mijn oordeel | Oorzaak | OpenCV-oordeel | AHN-oordeel | AHN aandeel 0,5–15 m | AHN mediaanhoogte |
+### Mogelijk verhard of kaal (de 11 meldingen)
+
+| ID | Oordeel 07-12 | Oordeel 30-11 | Notitie | Oorzaak (samengevat) | OpenCV | AHN-oordeel | AHN aandeel 0,5–15 m | Groen op 8 cm (ExG / NDVI, HR-proef) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| G-0007 | mogelijk verhard | ja | fout | onbekend | bevestigd | geen begroeiing | 0% | 0,00 m |
-| G-0011 | mogelijk verhard | ja | onzeker | onbekend | bevestigd | geen begroeiing | 0% | 0,00 m |
-| G-0013 | mogelijk verhard | ja | onzeker | onbekend | bevestigd | geen begroeiing | 1% | 0,00 m |
-| G-0015 | mogelijk verhard | ja | terecht | onbekend | bevestigd | begroeiing aanwezig | 97% | 1,86 m |
-| G-0020 | mogelijk verhard | ja | fout | onbekend | bevestigd | geen begroeiing | 4% | 0,00 m |
-| G-0023 | mogelijk verhard | ja | fout | onbekend | bevestigd | begroeiing aanwezig | 100% | 4,25 m |
-| G-0027 | mogelijk verhard | ja | terecht | onbekend | bevestigd | geen begroeiing | 6% | 0,00 m |
-| G-0030 | mogelijk verhard | ja | terecht | onbekend | bevestigd | geen begroeiing | 0% | 0,00 m |
-| G-0031 | mogelijk verhard | ja | terecht | onbekend | bevestigd | geen begroeiing | 0% | 0,00 m |
-| G-0033 | mogelijk verhard | ja | terecht | onbekend | bevestigd | begroeiing aanwezig | 67% | 0,80 m |
-| G-0034 | mogelijk verhard | ja | onzeker | onbekend | bevestigd | begroeiing aanwezig | 55% | 0,88 m |
-| X-0001 | groen afgenomen | nee (sinds ronde 4) | onzeker | onbekend | bevestigd | n.v.t. | – | – |
-| X-0002 | groen afgenomen | nee (sinds ronde 4) | onzeker | onbekend | oneens | n.v.t. | – | – |
+| G-0007 | onterecht | fout | "is gewoon nog gras" | nog groen (gras) | bevestigd | geen begroeiing | 0% | 9% / 7% |
+| G-0011 | onterecht | onzeker | "je ziet alleen een dak vanwege schuine foto" | dak over het vlak (schuine foto) | bevestigd | geen begroeiing | 0% | 1% / 3% |
+| G-0013 | onterecht | onzeker | "gewoon een heel dun strookje gras, Door de slechte resolutie van de foto kan je het niet zo goed zien maar je ziet nog wel rood terug komen lichtjes en groen" | smalle strook gras | bevestigd | geen begroeiing | 1% | 0% / 0% |
+| G-0015 | terecht | terecht | – | – | bevestigd | begroeiing aanwezig | 97% | 0% / 1% |
+| G-0020 | onterecht | fout | "struikjes en wel begroeid" | nog begroeid (struiken) | bevestigd | geen begroeiing | 4% | 0% / 2% |
+| G-0023 | onterecht | fout | "de boom is wit" | witte boom (mogelijk bloesem) | bevestigd | begroeiing aanwezig | 100% | 5% / 8% |
+| G-0027 | terecht | terecht | "asfalt" | verhard | bevestigd | geen begroeiing | 6% | 0% / 0% |
+| G-0030 | terecht | terecht | "is verhard" | verhard | bevestigd | geen begroeiing | 0% | 0% / 0% |
+| G-0031 | onterecht | terecht | "er is nog wel groen" | nog groen | bevestigd | geen begroeiing | 0% | 2% / 2% |
+| G-0033 | terecht | terecht | – | – | bevestigd | begroeiing aanwezig | 67% | 0% / 1% |
+| G-0034 | terecht (niet in export) | onzeker | – | – | bevestigd | begroeiing aanwezig | 55% | 0% / 1% |
 
-**Percentage onterecht (fout)** van de huidige meldingen. X-0001 en X-0002 zijn geen meldingen meer en tellen hier niet mee.
+Samen: **5 terecht, 6 onterecht, geen onzeker meer → 54,5% onterecht** (6 van 11).
 
-| Rekenwijze | Zonder AHN-filter (11 meldingen: 5 terecht, 3 onzeker, 3 fout) | Met AHN-filter, proefuitkomst ronde 5, niet in gebruik (7 meldingen: 3 terecht, 2 onzeker, 2 fout) |
+Veranderd ten opzichte van 30-11:
+- G-0011 en G-0013: van onzeker naar onterecht.
+- G-0031: van terecht naar onterecht.
+- G-0034: van onzeker naar terecht.
+
+Het nieuwe percentage valt samen met de strengste rekenwijze van 30-11 ("onzeker telt als fout", 54,5%).
+
+### Groen afgenomen (13 signalen, sinds ronde 4 info)
+
+**1 terecht (X-0012), 12 onterecht**: X-0001 t/m X-0011 en X-0013. Geen notities.
+- **X-0012** ligt op vlak `G0353.ebe43ca49d3f46f7a410ad2fc3cd062f` (gras- en kruidachtigen). Op dat vlak ligt geen signaal mogelijk verhard: ExG 13% en NDVI 31% groen in 2026, terwijl daarvoor beide onder 20% moeten zijn.
+- **Toetsset:** X-0001 en X-0008 tellen niet mee in de eindtoets, omdat ze gebruikt zijn om VERANDERING_DREMPEL te kiezen (CHANGELOG ronde 1). Zonder die twee: 1 terecht, 10 onterecht.
+
+### Percentage onterecht: oude versie (24 meldingen) tegenover nu (11)
+
+De oude versie is ronde 1–3: 11 × mogelijk verhard, 12 × groen afgenomen (X-0001 t/m X-0013 zonder X-0011) en M-0005 (plus-kenmerk onbekend). Beide kolommen gebruiken de beoordeling van 07-12.
+
+| | Oude versie (ronde 1–3) | Nu (sinds ronde 4) |
 | --- | --- | --- |
-| Onzeker telt als fout | 6 van 11 = **54,5%** | 4 van 7 = **57,1%** |
-| Onzeker telt als terecht | 3 van 11 = **27,3%** | 2 van 7 = **28,6%** |
-| Zonder de onzekere | 3 van 8 = **37,5%** | 2 van 5 = **40,0%** |
+| Meldingen | 24 | 11 |
+| Beoordeeld | 23 (M-0005 niet) | 11 |
+| Terecht | 6 (5 mogelijk verhard + X-0012) | 5 |
+| Onterecht | 17 (6 mogelijk verhard + 11 groen afgenomen) | 6 |
+| **Percentage onterecht** | **73,9%** (17 van 23) | **54,5%** (6 van 11) |
+| Zonder de toetsset (X-0001, X-0008) | 71,4% (15 van 21) | 54,5% |
 
-Het AHN-filter haalt G-0015 (terecht), G-0023 (fout), G-0033 (terecht) en G-0034 (onzeker) weg.
+Ronde 4 haalde 11 foute meldingen weg (groen afgenomen) en 1 terechte (X-0012).
 
-**Toetsset:** X-0001 en X-0008 tellen niet mee in de eindtoets, omdat ze gebruikt zijn om VERANDERING_DREMPEL te kiezen (CHANGELOG ronde 1).
+### Oorzaken uit de notities, geteld
+
+| Oorzaak | Onterecht | Terecht |
+| --- | --- | --- |
+| Vlak is nog groen of begroeid (gras, struiken) | 3 (G-0007, G-0020, G-0031) | – |
+| Dak over het vlak door de schuine foto | 1 (G-0011) | – |
+| Smalle strook gras, op de foto nauwelijks te zien | 1 (G-0013) | – |
+| Witte boom (mogelijk bloesem) | 1 (G-0023) | – |
+| Verhard / asfalt | – | 2 (G-0027, G-0030) |
+| Geen notitie | 0 | 3 (G-0015, G-0033, G-0034) |
+| **Totaal** | **6** | **5** |
+
+De indeling in oorzaken is samengevat uit de vrije tekst. De letterlijke notities staan in de tabel hierboven.
 
 ---
 
@@ -166,29 +203,37 @@ Het AHN-filter haalt G-0015 (terecht), G-0023 (fout), G-0033 (terecht) en G-0034
 
 ### Wat de data laat zien (feiten)
 
-**Groen afgenomen telt niet meer mee**
-- Volgens de handmatige beoordeling in ronde 4 (CHANGELOG) waren de 12 meldingen groen afgenomen snoei, seizoen en schaduw, geen BGT-mutaties: het vlak is nog steeds groen. X-0001 (doolhofhaag gesnoeid) is nagekeken en is geen BGT-mutatie.
-- In `beoordelingen.csv` zijn van deze 12 alleen X-0001 en X-0002 beoordeeld, allebei als "onzeker". De beoordeling van de andere 10 staat niet in een bestand: **onbekend** in de data.
+**Groen afgenomen telt terecht niet meer mee**
+- Van de 13 signalen groen afgenomen zijn er 12 onterecht beoordeeld en 1 terecht (X-0012). Dat bevestigt het besluit van ronde 4: snoei, seizoen en schaduw zijn geen BGT-mutaties.
 - De foto's verschillen per jaar in bladstand: 2025 is bladloos, 2026 in blad, 2024 een donkere opname (README, tabel "Welke luchtfotojaren zijn bladloos of in blad?").
 - OpenCV was het bij 7 van de 12 meldingen groen afgenomen oneens met ExG en NDVI (ronde 3).
+- Het ene terechte geval (X-0012) wordt sinds ronde 4 nergens meer als melding gevonden.
+
+**De resolutie is niet de oorzaak van de foute meldingen**
+- In de HR-proef zijn ExG en NDVI berekend op 8 cm in plaats van 25 cm (`docs/proef_hr_cir.md`, branch `feature/hr-cir-proef`).
+- Uitkomst: dezelfde 11 meldingen. Er valt geen melding weg en er komt er geen bij.
+- De 6 foute meldingen hebben ook op 8 cm maar 0–9% groen (zie de tabel in §5). Een scherpere analyse maakt ze dus niet groener.
+- De oorzaken in de notities passen daarbij:
+  - een dak over het vlak (G-0011) en een witte boom (G-0023) hebben met scheefstand en kleur te maken, niet met scherpte;
+  - bij G-0013 noemt de beoordelaar de "slechte resolutie van de foto", maar ook op 8 cm meet het script daar 0% groen.
+- De proef is niet ingevoerd. Voor 2024 bestaat bij PDOK geen HR-infrarood.
 
 **OpenCV helpt niet als filter**
-- OpenCV bevestigt alle 11 huidige meldingen, ook de 3 die als fout zijn beoordeeld (G-0007, G-0020, G-0023).
+- OpenCV bevestigt alle 11 huidige meldingen, ook de 6 die als onterecht zijn beoordeeld.
 - Met het OpenCV-filter blijven er dus 11 van de 11 over; het filter haalt geen enkele foute melding weg.
 - OpenCV (HSV) en ExG gebruiken allebei de kleur van dezelfde RGB-foto (README, "Waarom geen 2 van 3").
 
 **Wat AHN oplevert**
-- Met AHN_MIN_AANDEEL 0,30 krijgen 1 van de 3 foute (G-0023), 1 van de 3 onzekere (G-0034) en 2 van de 5 terechte meldingen (G-0015, G-0033) "begroeiing aanwezig".
-- Bij 0,20 en 0,50 is de uitkomst gelijk, omdat de aandelen 0–6% of 55–100% zijn.
-- Het percentage onterecht gaat met het AHN-filter niet omlaag: 37,5% → 40,0% zonder de onzekere, 27,3% → 28,6% met onzeker als terecht, 54,5% → 57,1% met onzeker als fout.
-- G-0007 en G-0020 (fout) hebben volgens AHN geen hoogte (0% tussen 0,5 en 15 m).
-- **Besluit ronde 6:** AHN is alleen informatie voor de beoordelaar, geen filter. Reden: als filter haalde de proef 2 terechte meldingen weg en maar 1 foute. De drempels zijn niet aangepast.
+- Met AHN_MIN_AANDEEL 0,30 krijgen 1 van de 6 onterechte (G-0023) en 3 van de 5 terechte meldingen (G-0015, G-0033, G-0034) "begroeiing aanwezig".
+- Als filter zou AHN 7 meldingen overlaten, waarvan 5 onterecht. Het percentage onterecht gaat dan **omhoog**: van 54,5% naar 71,4%.
+- 5 van de 6 onterechte meldingen (G-0007, G-0011, G-0013, G-0020, G-0031) hebben volgens AHN geen hoogte (0–4% tussen 0,5 en 15 m).
+- **Besluit ronde 6:** AHN is alleen informatie voor de beoordelaar, geen filter. Met de beoordeling van 07-12 is dat nog duidelijker: als filter haalt AHN 3 terechte meldingen weg en maar 1 foute.
 
 ### Interpretatie (mening; niet bewezen door de data)
-- Groen afgenomen meet vooral verschillen tussen opnames (seizoen, bladstand, schaduw) en niet de vraag "BGT zegt groen, foto zegt niet groen". Daarom is het terecht als informatie behandeld.
+- Groen afgenomen meet vooral verschillen tussen opnames (seizoen, bladstand, schaduw) en niet de vraag "BGT zegt groen, foto zegt niet groen". De beoordeling (12 van 13 onterecht) ondersteunt dat.
 - OpenCV voegt als filter weinig toe naast ExG, omdat het dezelfde RGB-foto gebruikt. Het kan wel helpen bij het beoordelen (kaartlaag, oordeel in het detailpaneel).
-- AHN4 is mogelijk te oud voor deze vraag: bij G-0015 en G-0033 kan het groen na 2019–2022 zijn weggehaald. Dat is niet nagekeken.
-- De fouten bij G-0007 en G-0020 komen niet door hoogte. De oorzaak is onbekend, omdat de notities leeg zijn.
+- AHN4 is mogelijk te oud voor deze vraag: bij G-0015, G-0033 en G-0034 kan het groen na 2019–2022 zijn weggehaald. Dat is niet nagekeken.
+- De grootste groep fouten (3 van 6) is "nog groen", terwijl de foto ook op 8 cm vrijwel geen groen toont. Hoe dat komt, is **onbekend**. Mogelijk verschilt het moment van de foto (jan–jun 2026) en van de beoordeling, of ligt er schaduw of een kruin over het vlak. Dat is niet nagekeken.
 - Met 11 beoordeelde meldingen is geen van deze conclusies statistisch hard.
 
 ---
@@ -221,13 +266,13 @@ Het exacte vliegmoment per plek is **onbekend**: de metadata noemt alleen de per
 - **Downloaddatum: onbekend.** Wel bekend: het bestand zit in de eerste commit (`9220acd`, 12-11-2026), en de laatste `lv_publicatiedatum` in de data is 13-11-2025 (laatste `tijdstip_registratie` 04-11-2025).
 - De controles komen uit het Data Quality Rapport (`controleer_bgt.py`, `controleer_ruimtelijk.py`). De waardelijsten komen uit BGT-catalogus 1.2.
 
-**Beoordelingen:** `data/beoordelingen_2026-11-30.csv` (13 beoordelingen, zie §5).
+**Beoordelingen:** `data/beoordelingen_2026-12-07.csv` (23 beoordelingen met notities; G-0034 apart doorgegeven, zie §5). De eerdere export `data/beoordelingen_2026-11-30.csv` (13 beoordelingen, zonder notities) blijft staan voor de geschiedenis.
 
 ---
 
 ## 8. Beperkingen
 
-- **Weinig beoordelingen:** 11 beoordeelde meldingen, en geen oorzaak ingevuld. Alle conclusies in §6 berusten daarop.
+- **Weinig beoordelingen:** 11 beoordeelde meldingen en 13 beoordeelde signalen groen afgenomen. De oorzaak staat bij alle 6 foute meldingen in de notitie, maar niet bij groen afgenomen. Wie beoordeelde (kolom `door`) is niet vastgelegd, en het oordeel over G-0034 staat niet in de export. Alle conclusies in §6 berusten daarop.
 - **Scheve foto's:** of de luchtfoto's true ortho zijn, staat niet in de code of de documentatie. Scheefstand van gebouwen en bomen is niet gemeten: **onbekend**. Wel gecontroleerd: zonder verschuiving van het raster is het contrast tussen binnen en buiten de BGT-vlakken het grootst (README).
 - **Resolutie:**
   - Alles wordt op 0,25 m geanalyseerd, terwijl de RGB-bron 5–8 cm is. Dat is nodig omdat het infrarood van 2022–2024 alleen 25 cm is.
@@ -261,15 +306,16 @@ Het exacte vliegmoment per plek is **onbekend**: de metadata noemt alleen de per
 - De onderbouwing van VERANDERING_DREMPEL is vervallen: opnieuw kiezen of groen afgenomen/toegenomen helemaal laten vallen, op basis van beoordelingen.
 - De lijst groene BGT-klassen laten bevestigen door de gemeente (vooral bouwland, duin, moeras, kwelder).
 - Waarom KLEIN_M2 = 2, MIN_PIXELS = 64, de OpenCV-kaartgrens 0,10 en de HSV-grenzen: navragen.
-- Wat regel A inhield: onbekend; aanvullen.
 - Nakijken of G-0015 en G-0033 groen hadden dat na de AHN4-opname is weggehaald.
 - AHN opnieuw toetsen met een AHN die even oud is als de luchtfoto (AHN6 zodra die voor IJsselstein bij PDOK staat) en met meer beoordeelde meldingen: `python download_ahn.py --ahn-versie AHN6 --opnieuw`, dan `python bouw_dashboard.py --ahn-versie AHN6`, dan `python vergelijk_ahn.py <export>.csv` (zie README). `download_ahn.py` stopt als PDOK nog niet die versie levert.
-- De oorzaak vastleggen bij de foute meldingen G-0007 en G-0020.
+- G-0034 opnieuw exporteren, zodat het oordeel "terecht" ook in het bestand staat; de beoordelaar (kolom `door`) invullen.
+- Nagaan waarom G-0007, G-0020 en G-0031 op de luchtfoto vrijwel geen groen tonen, terwijl ze volgens de beoordeling nog groen zijn (ook op 8 cm 0–9%).
+- X-0012 (terecht) heeft geen signaal mogelijk verhard (ExG 13%, NDVI 31%): een vlak dat maar gedeeltelijk niet groen is, wordt met de huidige verhard-check gemist.
 - Het OpenCV-schaduwfilter (V = 60) is mogelijk te streng voor de PDOK-foto's.
 
 **Mogelijke vervolgstappen** (genoemd in de opdracht voor deze samenvatting; geen van alle zit nu in de code)
-- **True ortho:** een luchtfoto zonder scheefstand gebruiken, zodat boomkruinen en gevels niet over de vlakken vallen. Of PDOK die voor deze jaren heeft: onbekend.
-- **HR-luchtfoto:** op hogere resolutie analyseren dan 0,25 m (de RGB-bron is 5–8 cm). Daarvoor is ook infrarood in dezelfde resolutie nodig; dat bestaat alleen voor 2025 en 2026 (orthoHRIR).
+- **True ortho:** een luchtfoto zonder scheefstand gebruiken, zodat boomkruinen en gevels niet over de vlakken vallen (vgl. G-0011: dak over het vlak). Of PDOK die voor deze jaren heeft: onbekend.
+- **HR-luchtfoto:** getest in ronde 7 (branch `feature/hr-cir-proef`, `docs/proef_hr_cir.md`): dezelfde 11 meldingen, geen verbetering; niet ingevoerd. HR-infrarood bestaat alleen voor 2025 en 2026 (orthoHRIR).
 - **Minimale breedte:** er is nu geen breedte-eis, alleen oppervlakte (KLEIN_M2, MIN_PIXELS). Een minimale breedte zou smalle stroken met veel randpixels kunnen uitsluiten.
 - **Meer beoordelingen via het dashboard:** bij voorkeur alle 36 signalen mogelijk verhard, met notitie (oorzaak) en "gebruik" (voorbeeld of toets). Die beoordelingen gescheiden houden van de locaties waarmee drempels zijn gekozen.
 
@@ -316,5 +362,6 @@ Open daarna http://localhost:8000. Dubbelklikken op `index.html` werkt niet.
 **Git**
 - Repository: `https://github.com/thijssonnega/bgt-dashboard`
 - Branch: `feature/opencv-integratie` (niet gemerged naar `main`)
-- Eerste versie van dit document: commit `fb0cdf9`, na `e13c366` ("Ronde 5: AHN-proef bij mogelijk verhard"). De bijwerking voor ronde 6 staat in de commit daarna.
-- Niet in git: `oud/`, `__pycache__/` en `data/ahn/` (`.gitignore`).
+- Eerste versie van dit document: commit `fb0cdf9`, na `e13c366` ("Ronde 5: AHN-proef bij mogelijk verhard"). De bijwerking voor ronde 6 staat in de commit daarna (`ba06c6f`); die voor ronde 7 in de commit daarna.
+- HR-proef: branch `feature/hr-cir-proef` (commit `d1479a1`), niet gemerged.
+- Niet in git: `oud/`, `__pycache__/` en `data/ahn/` (`.gitignore`); op de HR-branch ook `data/hr/`.

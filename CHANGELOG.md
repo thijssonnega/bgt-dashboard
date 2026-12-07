@@ -1,5 +1,17 @@
 # Wijzigingen
 
+## Ronde 7 (07-12-2026): definitieve beoordeling en HR-proef (niet ingevoerd)
+
+**Definitieve beoordeling.** Nieuwe dashboard-export `data/beoordelingen_2026-12-07.csv` (23 beoordelingen, met notities). Die vervangt `data/beoordelingen_2026-11-30.csv` als bron; het oude bestand blijft staan voor de geschiedenis. De kolom `door` is leeg.
+- Mogelijk verhard (11 meldingen): 5 terecht, 6 onterecht, geen onzeker meer: **54,5% onterecht**. G-0034 staat niet in de export; het oordeel "terecht" is apart doorgegeven (07-12-2026). Ten opzichte van 30-11: G-0011 en G-0013 van onzeker naar onterecht, G-0031 van terecht naar onterecht, G-0034 van onzeker naar terecht.
+- Groen afgenomen (13 signalen): 1 terecht (X-0012), 12 onterecht. Dat bevestigt het besluit van ronde 4 om groen afgenomen als info te behandelen.
+- Oude versie (24 meldingen, ronde 1–3) tegenover nu (11): 17 van 23 beoordeelde meldingen onterecht (73,9%; M-0005 niet beoordeeld) → 6 van 11 (54,5%).
+- Oorzaken bij de 6 foute meldingen (notities): vlak is nog groen of begroeid 3×, dak over het vlak door de schuine foto 1×, smalle strook gras 1×, witte (bloeiende) boom 1×.
+
+**HR-proef (niet ingevoerd).** NDVI en ExG op 8 cm in plaats van 25 cm (branch `feature/hr-cir-proef`, `docs/proef_hr_cir.md` op die branch). Dezelfde 11 meldingen; de 6 foute meldingen blijven ook op 8 cm op 0–9% groen. Resolutie is dus niet de oorzaak van de foute meldingen. Voor 2024 is er geen HR-infrarood bij PDOK. Niet ingevoerd; code en meldingen op deze branch zijn ongewijzigd.
+
+**Documentatie:** `docs/samenvatting_sprint6.md` bijgewerkt (beoordeling, oorzaken, HR-proef; alleen regel B beschreven). Ronde 1 hieronder: "regel B in plaats van regel A" → "score per BGT-vlak (regel B)".
+
 ## Ronde 6 (30-11-2026): AHN van proeffilter naar informatie
 
 **Besluit.** Uit de AHN-proef (ronde 5) bleek dat AHN als filter 2 terechte meldingen wegfilterde (G-0015, G-0033) en maar 1 foute (G-0023); zie `docs/samenvatting_sprint6.md`. AHN wordt daarom alleen informatie voor de beoordelaar, geen filter. De drempels zijn niet aangepast.
@@ -114,7 +126,7 @@
 **Resultaat:** 353 signalen → **24 meldingen** (plus-kenmerk onbekend 1, mogelijk verhard of kaal 11, groen afgenomen 12; alle andere soorten 0). Zie de README voor de lijst.
 
 **Keuzes**
-- **Regel B in plaats van regel A.** Gekozen is regel B: de score wordt per BGT-vlak opgeteld over alle signalen die de meldingsdrempels halen. Zo telt één los laag-signaal (bijvoorbeeld plus-kenmerk onbekend) niet, maar wel als er op hetzelfde vlak nog iets anders aan de hand is. Wat regel A precies inhield, staat niet meer in de code of documentatie, omdat de eerdere uitwerking verloren is gegaan. Vul dat hier aan.
+- **Score per BGT-vlak (regel B).** De score wordt per BGT-vlak opgeteld over alle signalen die de meldingsdrempels halen. Zo telt één los laag-signaal (bijvoorbeeld plus-kenmerk onbekend) niet, maar wel als er op hetzelfde vlak nog iets anders aan de hand is.
 - **`VERANDERING_DREMPEL` 0,40 in plaats van 0,50.** Bij 0,50 vielen twee nagekeken echte veranderingen weg: X-0001 (doolhofhaag gesnoeid) en X-0008 (terrein heringericht). Dit berust op een klein aantal nagekeken meldingen. X-0001 en X-0008 tellen niet mee in de eindtoets, omdat ze gebruikt zijn om de drempel te kiezen.
 - **ID's gelijk gebleven.** De strenge zeef haalt niets uit het bestand, maar zet alleen `telt_als_melding`. Daardoor blijven bestaande beoordelingen in de browser (die aan het ID hangen) geldig.
 
