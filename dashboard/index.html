@@ -154,7 +154,6 @@
   const OCV_URL = 'opencv_vlakken.json';
   const OCV_UITLEG = 'OpenCV is extra informatie (beta) en telt niet mee voor de meldingen.';
   // Kleur per klasse van groenverandering (BrBG, kleurenblind-veilig: bruin = afname, blauwgroen = toename).
-  const OCV_KLEUR = { afname: '#a6611a', gelijk: '#d9d9d9', toename: '#018571', geen_waarde: '#ffffff' };
   const OCV_LABEL = { afname: 'Afname', gelijk: 'Gelijk', toename: 'Toename', geen_waarde: 'Geen OpenCV-waarde' };
   // Kleur per soort groen in de BGT-vlakkenlaag (plus_fysiek_voorkomen).
   const KLASSE_KLEUR = {
@@ -240,17 +239,14 @@
   const lagen = new Map();
   // Kaartlagen: alle BGT-vlakken (onder) en de meldingen (boven)
   let vlakkenData = null, vlakkenMeta = {}, vlakkenLaag = null;
-  // OpenCV-kaartlaag: standaard uit
-  let ocvData = null, ocvLaag = null;
-  // opvullen: meldingsvlakken met kleur vullen (standaard uit, dan alleen omlijning zodat de luchtfoto zichtbaar blijft)
-  const lagenState = { vlakken: true, meldingen: true, klassen: new Set(), ocv: false, opvullen: false };
+  // OpenCV-waarden per vlak: alleen nog informatie in het detailpaneel en de popup (ronde 10: geen kaartlaag meer).
+  let ocvData = null;
+  const lagenState = { vlakken: true, meldingen: true, klassen: new Set() };
 
   // ---------- Kaart ----------
   const map = L.map('kaart', { zoomSnap: 0.25, zoomDelta: 0.5, maxZoom: 21 }).setView([52.0316, 5.0455], 15);
   // BGT-vlakken liggen onder de meldingen (overlayPane heeft zIndex 400)
   map.createPane('vlakkenPane').style.zIndex = 380;
-  // OpenCV-laag tussen de BGT-vlakken en de meldingen
-  map.createPane('ocvPane').style.zIndex = 390;
   const tegels = (url, opties) => L.tileLayer(url, Object.assign({ maxNativeZoom: 19, maxZoom: 21 }, opties));
   const achtergronden = {
     'Luchtfoto 2026 (PDOK)': tegels(PDOK_LUCHT.replace('{laag}', '2026_orthoHR'), { attribution: LUCHT_ATTR }),
@@ -295,17 +291,16 @@
   const gefilterd = () => alle.filter((f) => zichtbaar(f));
 
   // ---------- Stijl ----------
-  // Zonder "Vlakken opvullen" is de vulling doorzichtig (fillOpacity 0). fill blijft aan, zodat
-  // het vlak binnen de omlijning klikbaar blijft.
-  const vulling = (o) => lagenState.opvullen ? o : 0;
+  // Ronde 10: vlakken altijd alleen omlijnd (vulling doorzichtig, fillOpacity 0), zodat de luchtfoto
+  // zichtbaar blijft. fill blijft aan, zodat het vlak binnen de omlijning klikbaar blijft.
   const stijl = (f) => {
     const p = f.properties, kleur = typeKleur[p.type] || '#888';
     const klaar = statusVan(p.id) !== 'onbeoordeeld';
     // Signalen die niet als melding tellen (alleen zichtbaar met het vinkje): dun en gestippeld.
-    if (!telt(f)) return { color: kleur, weight: 1.5, opacity: 0.8, fill: true, fillColor: kleur, fillOpacity: vulling(0.08), dashArray: '2 4' };
+    if (!telt(f)) return { color: kleur, weight: 1.5, opacity: 0.8, fill: true, fillColor: kleur, fillOpacity: 0, dashArray: '2 4' };
     return {
       color: kleur, weight: p.ernst === 'hoog' ? 3 : 2, opacity: 1,
-      fill: true, fillColor: kleur, fillOpacity: vulling(klaar ? 0.1 : 0.38),
+      fill: true, fillColor: kleur, fillOpacity: 0,
       dashArray: (klaar || p.type === 'open_ruimte') ? '5 4' : null,
     };
   };
@@ -368,25 +363,6 @@
     return blok;
   }
 
-  // Kaartlaag "Groen volgens OpenCV": BGT-vlakken gekleurd op groenverandering
-  function tekenOcv() {
-    if (ocvLaag) { map.removeLayer(ocvLaag); ocvLaag = null; }
-    if (!ocvData || !vlakkenData || !lagenState.ocv) return;
-    ocvLaag = L.geoJSON(vlakkenData, {
-      pane: 'ocvPane',
-      style: (f) => {
-        const o = ocvVan(f.properties.lokaal_id), k = o ? o.klasse : 'geen_waarde';
-        return k === 'geen_waarde'
-          ? { color: '#777777', weight: 1, opacity: 0.9, fill: false, dashArray: '3 3' }
-          : { color: OCV_KLEUR[k], weight: 1.5, opacity: 1, fillColor: OCV_KLEUR[k], fillOpacity: 0.65 };
-      },
-      onEachFeature: (f, laag) => {
-        const o = ocvVan(f.properties.lokaal_id);
-        laag.bindTooltip(`OpenCV: ${o ? OCV_LABEL[o.klasse] : OCV_LABEL.geen_waarde}`, { sticky: true });
-        laag.bindPopup(() => popupInhoud(f.properties), { maxWidth: 340 });
-      },
-    }).addTo(map);
-  }
 
   // Alle BGT-vlakken van het testgebied, gekleurd per soort groen
   function tekenVlakken() {
@@ -469,29 +445,6 @@
       const aanM = el('input', { type: 'checkbox', id: 'l-meldingen', checked: lagenState.meldingen });
       aanM.addEventListener('change', () => { lagenState.meldingen = aanM.checked; herteken(); });
       paneel.append(el('label', { class: 'rij zonder' }, aanM, el('span', { text: 'Meldingen' }), el('span', { class: 'aantal', text: String(alle.filter(telt).length) })));
-      const aanV = el('input', { type: 'checkbox', id: 'l-opvullen', checked: lagenState.opvullen });
-      aanV.addEventListener('change', () => { lagenState.opvullen = aanV.checked; if (geoLaag) geoLaag.setStyle(stijl); });
-      paneel.append(el('label', { class: 'rij zonder', title: 'Meldingen en signalen met kleur vullen. Uit: alleen de omlijning, zodat de luchtfoto zichtbaar blijft.' },
-        aanV, el('span', { text: 'Vlakken opvullen' }), el('span')));
-
-      // Kaartlaag "Groen volgens OpenCV" (standaard uit) met legenda
-      if (ocvData) {
-        const [oud, nieuw] = ocvData.metadata.jaren;
-        const aanO = el('input', { type: 'checkbox', id: 'l-ocv', checked: lagenState.ocv });
-        aanO.addEventListener('change', () => { lagenState.ocv = aanO.checked; tekenOcv(); });
-        paneel.append(el('label', { class: 'rij zonder', title: OCV_UITLEG },
-          aanO, el('span', { text: `Groen volgens OpenCV (beta), ${oud}–${nieuw}` }), el('span')));
-        const per = ocvData.metadata.aantal_per_klasse || {};
-        ['afname', 'gelijk', 'toename', 'geen_waarde'].forEach((k) => {
-          paneel.append(el('div', { class: 'rij sub zonder', style: 'cursor:default' },
-            el('span', { class: 'swatch', style: k === 'geen_waarde' ? 'border-color:#777;border-style:dashed;background:transparent' : `border-color:${OCV_KLEUR[k]};background:${OCV_KLEUR[k]}` }),
-            el('span', { text: OCV_LABEL[k] + (k === 'geen_waarde' ? '' : k === 'gelijk' ? ` (minder dan ${Math.round(ocvData.metadata.kaart_verandering * 100)} procentpunt verschil)` : ` (≥ ${Math.round(ocvData.metadata.kaart_verandering * 100)} procentpunt)`) }),
-            el('span', { class: 'aantal', text: per[k] != null ? String(per[k]) : '' })));
-        });
-        paneel.append(el('p', { class: 'klein', text: OCV_UITLEG }));
-      } else {
-        paneel.append(el('p', { class: 'klein', text: `Groen volgens OpenCV: geen data (${OCV_URL} ontbreekt; bouw met bouw_dashboard.py).` }));
-      }
     }
 
     paneel.append(el('h2', { text: 'Soort melding' }));
@@ -579,7 +532,7 @@
   // (nodig tijdens typen in het zoekveld, anders raakt de cursor kwijt).
   function herteken(opties) {
     const feats = gefilterd();
-    if (opties && opties.vlakken) { tekenVlakken(); tekenOcv(); }
+    if (opties && opties.vlakken) tekenVlakken();
     tekenKaart(feats);
     tekenLijst(feats);
     if (opties && opties.filtersBehouden) werkVoortgangBij(feats); else tekenFilters(feats);
@@ -594,7 +547,6 @@
     state.ookSignalen = false;
     lagenState.vlakken = true;
     lagenState.meldingen = true;
-    lagenState.ocv = false;
     lagenState.klassen = new Set(vlakkenMeta.klassen || []);
   }
 

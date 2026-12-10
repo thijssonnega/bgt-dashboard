@@ -11,7 +11,12 @@ Alleen weergave. De drempels, de ID's, de berekeningen en welke signalen als mel
 
 **Verplaatst:** de zes controles op de BGT-gegevens (ongeldige geometrie, overlap tussen vlakken, dubbele geometrie, dubbel lokaal_id, leeg basisveld, waarde buiten domein) staan in het filterpaneel in een eigen blok "Controles op BGT-gegevens", standaard ingeklapt. Vindt een controle iets, dan klapt het blok open en staat er bovenaan een rode waarschuwing met het aantal per soort. De controles blijven draaien.
 
-**Weggehaald:** het vinkje "Alleen meldingen die OpenCV bevestigt (beta)". Het OpenCV-oordeel in het detailpaneel en de OpenCV-kaartlaag blijven.
+**Weggehaald:** het vinkje "Alleen meldingen die OpenCV bevestigt (beta)". Het OpenCV-oordeel in het detailpaneel blijft.
+
+**Weggehaald (aanvulling, direct op `main`):**
+- Het vinkje "Vlakken opvullen" (uit `3189ce7`). Meldingen en signalen worden altijd alleen omlijnd getekend (geen vulling); het vlak blijft klikbaar binnen de omlijning.
+- De kaartlaag "Groen volgens OpenCV (beta)" met de legenda (uit ronde 2). Het OpenCV-oordeel en de OpenCV-waarden per vlak blijven als informatie in het detailpaneel en in de popup van een BGT-vlak; `maak_opencv_laag.py` maakt daarvoor nog steeds `opencv_vlakken.json`.
+- Alleen `dashboard/index.html` en `uitvoer_gemeente/dashboard/index.html` zijn aangepast; data, drempels en meldingen zijn ongewijzigd. Getest: beide dashboards laden zonder JavaScript-fouten, 8 en 268 meldingen, alle meldingsvlakken zonder vulling, OpenCV-informatie in het detailpaneel aanwezig.
 
 **Resultaat**
 
