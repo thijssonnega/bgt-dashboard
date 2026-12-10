@@ -75,8 +75,10 @@ import drempels as dr
 # mediaan NDVI van het vlak boven NDVI_MEDIAAN_MAX ligt: volgens de
 # opdrachtgever is het vlak dan begroeid (rood op infrarood). Uitzondering: ligt
 # meer dan SCHADUW_MAX_AANDEEL van het vlak in de schaduw, dan is NDVI
-# onbetrouwbaar en blijft de melding staan. Alleen dit signaal verandert; de
-# score van het vlak (en dus andere signalen op hetzelfde vlak) blijft gelijk.
+# onbetrouwbaar en blijft de melding staan. Een signaal dat zo "begroeid" is,
+# telt ook niet mee voor de score van zijn BGT-vlak (gewicht 0, net als info;
+# hetzelfde principe als M-0005 in ronde 4). Andere signalen op dat vlak kunnen
+# daardoor onder het minimum zakken.
 # Bestanden zonder ndvi_mediaan (van voor ronde 9): geen check.
 def infraroodcheck(p, d):
     if p.get('type') != 'mogelijk_verhard' or p.get('ndvi_mediaan') is None:
@@ -98,38 +100,43 @@ def bereken_score(features, d, info_telt_mee=None):
         info_telt_mee = dr.waarde(d, 'score', 'info_telt_mee')
     # Oudere bestanden zonder het veld: dan geldt het signaal als "gehaald".
     haalt = lambda p: p.get('haalt_meldingsdrempels', True)
+    # Ronde 9: infraroodcheck vooraf, voor elk signaal dat anders mee zou kunnen tellen.
+    # "begroeid" telt niet als melding en weegt 0 in de score van het vlak.
+    kandidaat = lambda p: haalt(p) and not (p['ernst'] == 'info' and not info_telt_mee)
+    check = {p['id']: infraroodcheck(p, d) for p in (f['properties'] for f in features) if kandidaat(p)}
+    begroeid = lambda p: (check.get(p['id']) or ('',))[0] == 'begroeid'
     score = collections.Counter()
     bijdrage = collections.defaultdict(list)
     for f in features:
         p = f['properties']
-        if p.get('lokaal_id') and haalt(p):
+        if p.get('lokaal_id') and haalt(p) and not begroeid(p):
             score[p['lokaal_id']] += gewicht[p['ernst']]
             bijdrage[p['lokaal_id']].append(f"{p['id']} {p['type']} ({p['ernst']}, {gewicht[p['ernst']]})")
     for f in features:
         p = f['properties']
         w = gewicht[p['ernst']]
         # Signalen zonder vlak (open ruimte) hebben alleen hun eigen gewicht.
-        s = score[p['lokaal_id']] if p.get('lokaal_id') else (w if haalt(p) else 0)
+        s = score[p['lokaal_id']] if p.get('lokaal_id') else (w if haalt(p) and not begroeid(p) else 0)
+        c = check.get(p['id'])
         if not haalt(p):
             telt, reden = False, 'Telt niet als melding: haalt de meldingsdrempels niet. ' + (p.get('reden_drempels') or '')
         elif p['ernst'] == 'info' and not info_telt_mee:
             telt, reden = False, ('Telt niet als melding: ernst info telt niet mee (alleen met --info-telt-mee). '
                                   'Blijft als signaal te beoordelen.')
+        elif begroeid(p):
+            telt, reden = False, f'Telt niet als melding: {c[1]}. Telt ook niet mee voor de score van het vlak.'
         elif s < minimum:
             telt, reden = False, (f'Telt niet als melding: score van het vlak is {s}, minimaal {minimum} nodig. '
                                   f'Dit signaal weegt {w} (ernst {p["ernst"]}).')
         else:
             mee = '; '.join(bijdrage[p['lokaal_id']]) if p.get('lokaal_id') else f"{p['id']} ({w})"
             telt, reden = True, f'Telt als melding: score van het vlak is {s} (minimaal {minimum}). Bijdragen: {mee}.'
-            # Ronde 9: infraroodcheck (alleen mogelijk verhard of kaal).
-            check = infraroodcheck(p, d)
-            if check and check[0] == 'begroeid':
-                telt, reden = False, f'Telt niet als melding: {check[1]}.'
-            elif check:
-                reden += ' ' + check[1]
+            if c:   # schaduw: de check geldt niet, de melding blijft
+                reden += ' ' + c[1]
                 if 'schaduw, NDVI onbetrouwbaar' not in (p.get('toelichting') or ''):
                     p['toelichting'] = (p.get('toelichting') or '').rstrip() + ' Schaduw, NDVI onbetrouwbaar.'
-            p['infraroodcheck'] = check[0] if check else (
+        if kandidaat(p):
+            p['infraroodcheck'] = c[0] if c else (
                 'n.v.t.' if p.get('type') != 'mogelijk_verhard' or p.get('ndvi_mediaan') is None else 'niet begroeid')
         p['score_vlak'] = s
         p['telt_als_melding'] = telt

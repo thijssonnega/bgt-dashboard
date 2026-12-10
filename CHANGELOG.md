@@ -9,7 +9,7 @@
 **Wat is aangepast**
 - `drempels.json`, deel "melding": `NDVI_MEDIAAN_MAX` 0,10 en `SCHADUW_MAX_AANDEEL` 0,5, met onderbouwing. De signaal-drempels, de ID's en de signalen zelf zijn gelijk (per ID gecontroleerd: type, lokaal_id, ernst, drempeluitkomst, toelichting en geometrie van alle 353 en 4.248 signalen).
 - `groensignaal.py`: per signaal mogelijk verhard de informatievelden `ndvi_mediaan`, `ndvi_jaar` en `schaduw_aandeel` (deel van de pixels met V < `opencv.schaduw_v` op de kleurenfoto 2026).
-- `voeg_samen.py`: de infraroodcheck na de score per vlak. Vervallen meldingen blijven als signaal in de data met `reden_melding` "Telt niet als melding: begroeid volgens infrarood (mediaan NDVI x,xx)." en `infraroodcheck` = "begroeid"; te zien met het vinkje "Ook signalen tonen". Alleen het signaal zelf verandert; de score van het vlak blijft gelijk. Metadata `infraroodcheck` met de aantallen.
+- `voeg_samen.py`: de infraroodcheck na de score per vlak. Vervallen meldingen blijven als signaal in de data met `reden_melding` "Telt niet als melding: begroeid volgens infrarood (mediaan NDVI x,xx)." en `infraroodcheck` = "begroeid"; te zien met het vinkje "Ook signalen tonen". Een signaal dat "begroeid" is, telt ook niet mee voor de score van zijn BGT-vlak (gewicht 0, net als info; hetzelfde principe als M-0005 in ronde 4). Metadata `infraroodcheck` met de aantallen.
 - Dashboard: in het detailpaneel bij elke melding mogelijk verhard de mediaan NDVI 2026, het aandeel schaduw en de uitkomst van de check. AHN6 in plaats van AHN4 (informatie, geen filter).
 - `download_ahn.py --ahn-bron dataportaal` werkt nu ook voor de gemeente (`--gebied`, kaartbladen + `.vrt`). Kaartbladen 128000_445000 en 128000_446000 staan niet in de AHN6-lijsten; vlakken daar krijgen "geen data". `meetronde_gemeente.py`: opties `--ahn-bron dataportaal` en `--niet-meten` (bouwt opnieuw zonder de looptijdmeting van 07-12 te overschrijven).
 - `toets_beoordelingen.py`: toetst de check op alle beoordelingen.
@@ -20,17 +20,23 @@
 | | Testgebied voor → na | Gemeente voor → na |
 | --- | --- | --- |
 | Mogelijk verhard of kaal | 11 → **8** | 434 → **240** |
-| Plus-kenmerk onbekend | 0 → 0 | 24 → 24 |
+| Plus-kenmerk onbekend | 0 → 0 | 24 → **23** |
 | Klein vlak | 0 → 0 | 5 → 5 |
-| **Meldingen totaal** | **11 → 8** | **463 → 269** |
+| **Meldingen totaal** | **11 → 8** | **463 → 268** |
 | Signalen | 353 → 353 | 4.248 → 4.248 |
 
 Aandeel onterecht (beoordeelde meldingen, onzeker apart): testgebied 54,5% → 37,5%; steekproef 54,3% → 30,0%; samen 54,3% → **32,1%**. Weggevallen: 16 onterechte en 2 terechte meldingen (G-0433, G-0664).
 
 **Open punten**
 - G-0433 en G-0664 zijn terecht maar vallen weg (mediaan NDVI 0,17 en 0,21). Bij G-0664 ziet het schaduwfilter de schaduw niet (1%).
-- M-0221 (plus-kenmerk onbekend, gemeente) blijft een melding doordat het vlak score 3 haalt mét de vervallen melding mogelijk verhard op hetzelfde vlak. Zonder die bijdrage zou de score 1 zijn. Besluiten of een vervallen melding nog mag meetellen voor de score van het vlak.
+- ~~M-0221 blijft een melding dankzij de vervallen melding op hetzelfde vlak~~: opgelost, zie hieronder ("Begroeid telt niet mee voor de score").
 - De drempel is gekozen en getoetst op dezelfde 50 meldingen. Een nieuwe steekproef is nodig om het effect onafhankelijk te bevestigen.
+
+**Begroeid telt niet mee voor de score (aanvulling ronde 9, 10-12-2026).** In de eerste versie van ronde 9 telde een vervallen melding "begroeid volgens infrarood" nog mee voor de score van het BGT-vlak. Daardoor bleef M-0221 (plus-kenmerk onbekend, laag) een melding: het vlak haalde score 3 met G-0795 (mogelijk verhard, mediaan NDVI 0,20, begroeid). Nu weegt een begroeid signaal 0, net als info (zelfde principe als M-0005 in ronde 4).
+- `voeg_samen.py` (`bereken_score`): de infraroodcheck gebeurt vóór de score; een begroeid signaal telt niet mee voor de score van zijn vlak. Drempels en signalen zijn niet veranderd.
+- Vervallen: **M-0221** (plus-kenmerk onbekend, lokaal_id `P0026.43107ec426f762b7e0531221500a4095`, gemeente), score 3 → 1. In het testgebied vervalt niets.
+- Meldingen per soort: testgebied ongewijzigd (8: mogelijk verhard 8). Gemeente 269 → **268**: mogelijk verhard 240, plus-kenmerk onbekend 24 → 23, klein vlak 5.
+- Gecontroleerd per ID tegen de eerste versie van ronde 9: dezelfde ID's, typen, lokaal_id's, ernst, drempeluitkomst, toelichting, geometrie en meetwaarden voor alle 353 en 4.248 signalen. `telt_als_melding` verandert alleen bij M-0221; `score_vlak` verandert bij 5 (testgebied) en 248 (gemeente) signalen op vlakken met een begroeid signaal. De beoordeelde meldingen veranderen niet: aandeel onterecht blijft 37,5% / 30,0% / 32,1%.
 
 ## Ronde 8 (10-12-2026): proeven AHN6 en NDVI (branches `feature/ahn6-proef`, `feature/ndvi-meerjaren-proef`)
 

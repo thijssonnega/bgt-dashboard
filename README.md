@@ -19,7 +19,7 @@ Het dashboard past de BGT niet zelf aan. Een medewerker van de gemeente bekijkt 
 Het dashboard werkt in drie stappen:
 
 1. **Controleren.** De scripts bekijken alle 824 begroeide terreindelen in het testgebied. Ze controleren de BGT-gegevens zelf (bijvoorbeeld overlap en lege velden) en meten per vlak hoeveel groen er op de luchtfoto te zien is.
-2. **Signalen en meldingen.** Alles wat de controles vinden is een *signaal* (353 in totaal). Alleen signalen die echt iets betekenen tellen als *melding* (8 in het testgebied, 269 in de hele gemeente). Dat wordt bepaald met strengere drempels, een score per BGT-vlak en (sinds ronde 9) een infraroodcheck.
+2. **Signalen en meldingen.** Alles wat de controles vinden is een *signaal* (353 in totaal). Alleen signalen die echt iets betekenen tellen als *melding* (8 in het testgebied, 268 in de hele gemeente). Dat wordt bepaald met strengere drempels, een score per BGT-vlak en (sinds ronde 9) een infraroodcheck.
 3. **Beoordelen.** In het dashboard staan de meldingen op de luchtfoto. Per melding kies je terecht, onterecht of onzeker en schrijf je een notitie. De beoordelingen kun je exporteren.
 
 Groen wordt gemeten op twee manieren:

@@ -21,7 +21,7 @@ Begrippen:
 | 6 | 30-11-2026 | AHN van proeffilter naar informatie: AHN-vinkje weggehaald; detailpaneel toont AHN-oordeel, aandeel, mediaanhoogte, versie en inwinperiode; drempels gemarkeerd als "proef, niet in gebruik als filter"; `download_ahn.py --ahn-versie` | De AHN-proef filterde 2 terechte meldingen weg en maar 1 foute | 11 (353) → 11 (353) |
 | 7 | 07-12-2026 | Definitieve beoordeling (`data/beoordelingen_2026-12-07.csv`, met notities); HR-proef (NDVI en ExG op 8 cm, branch `feature/hr-cir-proef`), **niet ingevoerd**. Code en meldingen ongewijzigd | Beoordeling afronden; nagaan of de 25 cm-resolutie de foute meldingen verklaart | 11 (353) → 11 (353) |
 | 8 | 10-12-2026 | Proeven AHN6 als filter en NDVI/groen in 2025 (varianten A–F), **niet ingevoerd**; steekproef van 39 gemeentemeldingen beoordeeld | AHN4 te oud; struikjes en droog gras zijn rood op infrarood maar gaven een melding | 11 (353) → 11 (353) |
-| 9 | 10-12-2026 | **Infraroodcheck**: melding mogelijk verhard vervalt bij mediaan NDVI 2026 > 0,10, behalve bij meer dan 50% schaduw; detailpaneel toont mediaan NDVI en schaduw; AHN6 in plaats van AHN4 (informatie) | Definitie opdrachtgever: begroeid = rood op infrarood; getoetst op 50 beoordelingen (54,3% → 32,1% onterecht) | 11 (353) → **8 (353)**; gemeente 463 (4.248) → **269 (4.248)** |
+| 9 | 10-12-2026 | **Infraroodcheck**: melding mogelijk verhard vervalt bij mediaan NDVI 2026 > 0,10, behalve bij meer dan 50% schaduw; detailpaneel toont mediaan NDVI en schaduw; AHN6 in plaats van AHN4 (informatie) | Definitie opdrachtgever: begroeid = rood op infrarood; getoetst op 50 beoordelingen (54,3% → 32,1% onterecht) | 11 (353) → **8 (353)**; gemeente 463 (4.248) → **268 (4.248)** |
 
 Wat er in ronde 4 wegviel (24 → 11): 12 × groen afgenomen (nu info) en M-0005 (plus-kenmerk onbekend). M-0005 telde alleen mee doordat X-0001 op hetzelfde vlak lag.
 
@@ -55,7 +55,7 @@ Bij de jaarvergelijking is de verwachting: het aandeel groen van het eerste jaar
 1. Het signaal haalt de **meldingsdrempels** (de strenge zeef, veld `haalt_meldingsdrempels`). Voor mogelijk verhard hoort daar ook bij dat het vlak in de BGT groen is.
 2. De ernst is **geen info**. Met `--info-telt-mee` vervalt deze voorwaarde.
 3. De **score van het BGT-vlak** is minstens 2.
-4. **Infraroodcheck (sinds ronde 9), alleen mogelijk verhard:** de mediaan NDVI 2026 van het vlak is niet hoger dan NDVI_MEDIAAN_MAX (0,10). Ligt hij hoger, dan is het vlak volgens de opdrachtgever begroeid (rood op infrarood) en telt het signaal niet ("begroeid volgens infrarood (mediaan NDVI x,xx)"). Uitzondering: meer dan SCHADUW_MAX_AANDEEL (50%) van het vlak in de schaduw (V < 60, bestaand schaduwfilter); dan geldt de check niet ("schaduw, NDVI onbetrouwbaar"). De score van het vlak verandert hierdoor niet.
+4. **Infraroodcheck (sinds ronde 9), alleen mogelijk verhard:** de mediaan NDVI 2026 van het vlak is niet hoger dan NDVI_MEDIAAN_MAX (0,10). Ligt hij hoger, dan is het vlak volgens de opdrachtgever begroeid (rood op infrarood) en telt het signaal niet ("begroeid volgens infrarood (mediaan NDVI x,xx)"). Uitzondering: meer dan SCHADUW_MAX_AANDEEL (50%) van het vlak in de schaduw (V < 60, bestaand schaduwfilter); dan geldt de check niet ("schaduw, NDVI onbetrouwbaar"). Een begroeid signaal telt ook niet mee voor de score van zijn vlak (gewicht 0, net als info; zelfde principe als M-0005 in ronde 4). Daardoor kan een ander signaal op dat vlak onder het minimum zakken: in de gemeente M-0221 (plus-kenmerk onbekend, lokaal_id `P0026.43107ec426f762b7e0531221500a4095`), dat zijn score 3 dankzij G-0795 (begroeid) had.
 
 **De score per BGT-vlak (regel B):** de som van de gewichten van alle signalen op hetzelfde lokaal_id die de meldingsdrempels halen, over alle samengevoegde bestanden samen. De gewichten zijn: hoog 3, midden 2, laag 1, info 0. Eén midden- of hoog-signaal is dus genoeg, één los laag-signaal niet, twee laag-signalen op hetzelfde vlak wel. Dit wordt berekend in `voeg_samen.py` → `bereken_score`.
 
@@ -130,7 +130,7 @@ Met en zonder OpenCV-groenherkenning (`--zonder-opencv`) zijn de meldingen gelij
 - OpenCV-filter = vinkje "Alleen meldingen die OpenCV bevestigt".
 - AHN-kolom = wat het vinkje "Alleen meldingen zonder begroeiing volgens AHN (proef)" in ronde 5 overliet. Dat vinkje is in ronde 6 weggehaald: AHN is alleen informatie. Het aantal meldingen is dus 11.
 - Bij alle 36 signalen mogelijk verhard gaf AHN4 22 × "begroeiing aanwezig" en 14 × "geen begroeiing". Met AHN6 (ronde 9) is dat 26 × "begroeiing aanwezig" en 10 × "geen begroeiing".
-- Ronde 9: G-0007, G-0020 en G-0023 tellen niet meer (begroeid volgens infrarood). Hele gemeente: 463 → 269 meldingen (mogelijk verhard 434 → 240; plus-kenmerk onbekend 24 en klein vlak 5 ongewijzigd).
+- Ronde 9: G-0007, G-0020 en G-0023 tellen niet meer (begroeid volgens infrarood). Hele gemeente: 463 → 268 meldingen (mogelijk verhard 434 → 240; plus-kenmerk onbekend 24 → 23, want M-0221 telde alleen mee dankzij de begroeide G-0795 op hetzelfde vlak; klein vlak 5 ongewijzigd).
 
 ---
 
