@@ -653,6 +653,22 @@
           el('dd', {}, el('strong', { text: p.opencv_oordeel }), p.opencv_reden ? el('div', { class: 'klein', text: p.opencv_reden }) : null,
             p.opencv_oordeel !== 'n.v.t.' ? el('div', { class: 'klein', text: OCV_UITLEG }) : null),
         ] : null,
+        // Ronde 9: infraroodcheck. Mediaan NDVI boven NDVI_MEDIAAN_MAX = begroeid (geen melding),
+        // behalve als meer dan SCHADUW_MAX_AANDEEL van het vlak in de schaduw ligt.
+        p.type === 'mogelijk_verhard' && (p.ndvi_mediaan != null || p.schaduw_aandeel != null) ? [
+          el('dt', { text: `Infrarood (${p.ndvi_jaar || 2026})` }),
+          el('dd', {},
+            el('strong', { text: `Mediaan NDVI ${p.ndvi_mediaan == null ? 'geen waarde' : p.ndvi_mediaan.toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` }),
+            ` · schaduw ${p.schaduw_aandeel == null ? 'geen waarde' : Math.round(p.schaduw_aandeel * 100) + '% van het vlak'}`,
+            el('div', { class: 'klein', text: ({
+              'begroeid': 'Begroeid volgens infrarood: telt niet als melding.',
+              'schaduw': 'Schaduw, NDVI onbetrouwbaar: de infraroodcheck geldt niet, de melding blijft staan.',
+              'niet begroeid': 'Niet begroeid volgens infrarood.',
+            })[p.infraroodcheck] || '' }),
+            meta.infraroodcheck ? el('div', { class: 'klein', text:
+              `Begroeid als de mediaan NDVI boven ${meta.infraroodcheck.ndvi_mediaan_max.toLocaleString('nl-NL', { minimumFractionDigits: 2 })} ligt; ` +
+              `geldt niet bij meer dan ${Math.round(meta.infraroodcheck.schaduw_max_aandeel * 100)}% schaduw.` }) : null),
+        ] : null,
         // Ronde 6: AHN is informatie voor de beoordelaar (geen filter), alleen bij mogelijk verhard of kaal.
         p.type === 'mogelijk_verhard' && p.ahn_oordeel != null ? [
           el('dt', { text: 'AHN (informatie)' }),

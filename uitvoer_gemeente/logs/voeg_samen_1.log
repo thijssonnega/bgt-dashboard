@@ -1,5 +1,5 @@
-1902 + 1786 = 3688 meldingen, geen dubbele id's -> C:\Users\monic\OneDrive\Downloads\BGT_dashboard (1)\BGT_dashboard\uitvoer_gemeente\dashboard\meldingen_alle.geojson
-463 meldingen (3688 signalen); score per vlak minimaal 2, info telt niet mee
+1902 + 1786 = 3688 meldingen, geen dubbele id's -> C:\Users\thijs\bgt-dashboard\uitvoer_gemeente\dashboard\meldingen_alle.geojson
+269 meldingen (3688 signalen); score per vlak minimaal 2, info telt niet mee
   meldingen (signalen) per soort:
      0 (  0)  ongeldige_geometrie
      0 (  0)  overlap
@@ -11,5 +11,5 @@
      5 (712)  klein_vlak
      0 (176)  randobject
      0 (735)  open_ruimte
-   434 (815)  mogelijk_verhard
+   240 (815)  mogelijk_verhard
      0 (971)  groensignaal_tegenstrijdig

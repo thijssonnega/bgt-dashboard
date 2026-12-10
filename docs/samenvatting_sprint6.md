@@ -1,6 +1,6 @@
 # Samenvatting sprint 6: BGT-meldingen dashboard IJsselstein
 
-Bronmateriaal voor het toetsrapport, het advies en de handleiding. Alles hieronder komt uit de code, de data, `docs/README_technisch.md` (de vroegere `README.md`), `CHANGELOG.md`, `drempels.json`, `data/beoordelingen_2026-12-07.csv` en `docs/proef_hr_cir.md` (branch `feature/hr-cir-proef`) (stand: 07-12-2026; bijgewerkt voor ronde 7, definitieve beoordeling en HR-proef). Wat in geen van die bronnen staat, is als **onbekend** aangegeven.
+Bronmateriaal voor het toetsrapport, het advies en de handleiding. Alles hieronder komt uit de code, de data, `docs/README_technisch.md` (de vroegere `README.md`), `CHANGELOG.md`, `drempels.json`, `data/beoordelingen_2026-12-07.csv` en `docs/proef_hr_cir.md` (branch `feature/hr-cir-proef`) (stand: 07-12-2026; bijgewerkt voor ronde 7, definitieve beoordeling en HR-proef; bijgewerkt 10-12-2026 voor ronde 8 en 9: proeven AHN6 en NDVI, infraroodcheck, steekproef gemeente `data/beoordelingen_steekproef_2026-12-10.csv`). Wat in geen van die bronnen staat, is als **onbekend** aangegeven.
 
 Begrippen:
 - **Signaal** = alles wat de controles vinden. Staat in de meldingsbestanden en heeft een vast ID (M-, G-, V-, W-, X-, Y-).
@@ -20,10 +20,12 @@ Begrippen:
 | 5 | 30-11-2026 | AHN-proef: `download_ahn.py`, nDSM per vlak, veld `ahn_oordeel`, vinkje "Alleen meldingen zonder begroeiing volgens AHN (proef)", `vergelijk_ahn.py` | Beoordeling van de 11 meldingen (30-11): 5 terecht, 3 onzeker, 3 fout; mogelijk door struiken/donker groen met hoogte | 11 (353) → 11 (353); met AHN-vinkje 7 |
 | 6 | 30-11-2026 | AHN van proeffilter naar informatie: AHN-vinkje weggehaald; detailpaneel toont AHN-oordeel, aandeel, mediaanhoogte, versie en inwinperiode; drempels gemarkeerd als "proef, niet in gebruik als filter"; `download_ahn.py --ahn-versie` | De AHN-proef filterde 2 terechte meldingen weg en maar 1 foute | 11 (353) → 11 (353) |
 | 7 | 07-12-2026 | Definitieve beoordeling (`data/beoordelingen_2026-12-07.csv`, met notities); HR-proef (NDVI en ExG op 8 cm, branch `feature/hr-cir-proef`), **niet ingevoerd**. Code en meldingen ongewijzigd | Beoordeling afronden; nagaan of de 25 cm-resolutie de foute meldingen verklaart | 11 (353) → 11 (353) |
+| 8 | 10-12-2026 | Proeven AHN6 als filter en NDVI/groen in 2025 (varianten A–F), **niet ingevoerd**; steekproef van 39 gemeentemeldingen beoordeeld | AHN4 te oud; struikjes en droog gras zijn rood op infrarood maar gaven een melding | 11 (353) → 11 (353) |
+| 9 | 10-12-2026 | **Infraroodcheck**: melding mogelijk verhard vervalt bij mediaan NDVI 2026 > 0,10, behalve bij meer dan 50% schaduw; detailpaneel toont mediaan NDVI en schaduw; AHN6 in plaats van AHN4 (informatie) | Definitie opdrachtgever: begroeid = rood op infrarood; getoetst op 50 beoordelingen (54,3% → 32,1% onterecht) | 11 (353) → **8 (353)**; gemeente 463 (4.248) → **269 (4.248)** |
 
 Wat er in ronde 4 wegviel (24 → 11): 12 × groen afgenomen (nu info) en M-0005 (plus-kenmerk onbekend). M-0005 telde alleen mee doordat X-0001 op hetzelfde vlak lag.
 
-In elke ronde bleven de ID's, typen, lokaal_id's, toelichtingen en geometrieën van alle 353 signalen gelijk. Dat is na elke ronde gecontroleerd tegen de vorige commit. Alleen de ernst van groen afgenomen veranderde: in ronde 1 van laag naar midden, in ronde 4 van midden naar info.
+In elke ronde bleven de ID's, typen, lokaal_id's, toelichtingen en geometrieën van alle 353 signalen gelijk (in ronde 9 ook gecontroleerd voor de 4.248 signalen van de gemeente). Dat is na elke ronde gecontroleerd tegen de vorige commit. Alleen de ernst van groen afgenomen veranderde: in ronde 1 van laag naar midden, in ronde 4 van midden naar info.
 
 ---
 
@@ -53,6 +55,7 @@ Bij de jaarvergelijking is de verwachting: het aandeel groen van het eerste jaar
 1. Het signaal haalt de **meldingsdrempels** (de strenge zeef, veld `haalt_meldingsdrempels`). Voor mogelijk verhard hoort daar ook bij dat het vlak in de BGT groen is.
 2. De ernst is **geen info**. Met `--info-telt-mee` vervalt deze voorwaarde.
 3. De **score van het BGT-vlak** is minstens 2.
+4. **Infraroodcheck (sinds ronde 9), alleen mogelijk verhard:** de mediaan NDVI 2026 van het vlak is niet hoger dan NDVI_MEDIAAN_MAX (0,10). Ligt hij hoger, dan is het vlak volgens de opdrachtgever begroeid (rood op infrarood) en telt het signaal niet ("begroeid volgens infrarood (mediaan NDVI x,xx)"). Uitzondering: meer dan SCHADUW_MAX_AANDEEL (50%) van het vlak in de schaduw (V < 60, bestaand schaduwfilter); dan geldt de check niet ("schaduw, NDVI onbetrouwbaar"). De score van het vlak verandert hierdoor niet.
 
 **De score per BGT-vlak (regel B):** de som van de gewichten van alle signalen op hetzelfde lokaal_id die de meldingsdrempels halen, over alle samengevoegde bestanden samen. De gewichten zijn: hoog 3, midden 2, laag 1, info 0. Eén midden- of hoog-signaal is dus genoeg, één los laag-signaal niet, twee laag-signalen op hetzelfde vlak wel. Dit wordt berekend in `voeg_samen.py` → `bereken_score`.
 
@@ -65,7 +68,8 @@ Niet als groen tellen bouwland en duin. In de werkset komen alleen groenvoorzien
 
 **Informatievelden** (tellen niet mee voor de melding):
 - `opencv_oordeel`
-- `ahn_oordeel` met `ahn_aandeel_begroeiing`, `ahn_mediaan_hoogte_m`, `ahn_versie`, `ahn_inwinperiode` en `luchtfoto_jaar`: informatie voor de beoordelaar, geen filter (besluit ronde 6)
+- `ahn_oordeel` met `ahn_aandeel_begroeiing`, `ahn_mediaan_hoogte_m`, `ahn_versie`, `ahn_inwinperiode` en `luchtfoto_jaar`: informatie voor de beoordelaar, geen filter (besluit ronde 6). Sinds ronde 9 AHN6 (Dataportaal AHN, inwindatum onbekend, jaar volgens bestandsnaam 2026)
+- `ndvi_mediaan`, `ndvi_jaar` en `schaduw_aandeel` (ronde 9): de invoer van de infraroodcheck, ook getoond in het detailpaneel; `infraroodcheck` = begroeid / schaduw / niet begroeid
 - `eerder_groen` (was het vlak in 2024 groen volgens ExG én NDVI)
 
 ---
@@ -86,6 +90,8 @@ Bron: `drempels.json`, behalve waar een codebestand staat. Per keer overschrijve
 | MIN_DEKKING | 0,80 | 0,80 | Randobjecten: onder 80% van het vlak op de foto geen oordeel (60 vlakken) | nee |
 | VERANDERING_DREMPEL | 0,40 | 0,40 | Robuuste spreiding 0,33/0,28. De onderbouwing uit ronde 1 (X-0001/X-0008) **geldt sinds ronde 4 niet meer**; waarde niet aangepast | nee |
 | MIN_KLASSE | 10 | – | Mediaan per soort pas vanaf 10 vlakken | nee |
+| NDVI_MEDIAAN_MAX | – | 0,10 | Ronde 9. Definitie opdrachtgever (begroeid = rood op infrarood); getoetst op 50 beoordelingen: 16 van 25 onterechte en 2 van 21 terechte weg; 0,10 uit de vooraf gekozen waarden 0,10/0,12/0,15 | nee |
+| SCHADUW_MAX_AANDEEL | – | 0,5 | Ronde 9. Uitzondering op NDVI_MEDIAAN_MAX; schaduw = V < opencv.schaduw_v (60). Besluit opdrachtgever; grijpt nu bij geen enkel vlak in | nee |
 | score.gewichten | hoog 3, midden 2, laag 1, info 0 | | Regel B (ronde 1) | nee |
 | score.minimum | 2 | | Eén midden/hoog, of twee laag op hetzelfde vlak | nee |
 | score.info_telt_mee | false | | Info blijft signaal, telt niet mee | nee |
@@ -115,15 +121,16 @@ Met en zonder OpenCV-groenherkenning (`--zonder-opencv`) zijn de meldingen gelij
 | Klein vlak | 67 | 0 | 0 | 0 | 0 |
 | Randobject | 86 | 0 | 0 | 0 | 0 |
 | Ingesloten open ruimte | 34 | 0 | 0 | 0 | 0 |
-| Mogelijk verhard of kaal | 36 | **11** | 11 | **7** | 7 |
+| Mogelijk verhard of kaal | 36 | **8** (11 vóór ronde 9) | 8 | **7** (ronde 5, op de 11) | 7 |
 | Groensignaal tegenstrijdig | 50 | 0 | 0 | 0 | 0 |
 | Groen afgenomen | 13 | 0 | 0 | 0 | 0 |
 | Groen toegenomen | 25 | 0 | 0 | 0 | 0 |
-| **Totaal** | **353** | **11** | **11** | **7** | **7** |
+| **Totaal** | **353** | **8** | **8** | **7** | **7** |
 
 - OpenCV-filter = vinkje "Alleen meldingen die OpenCV bevestigt".
 - AHN-kolom = wat het vinkje "Alleen meldingen zonder begroeiing volgens AHN (proef)" in ronde 5 overliet. Dat vinkje is in ronde 6 weggehaald: AHN is alleen informatie. Het aantal meldingen is dus 11.
-- Bij alle 36 signalen mogelijk verhard geeft AHN 22 × "begroeiing aanwezig" en 14 × "geen begroeiing".
+- Bij alle 36 signalen mogelijk verhard gaf AHN4 22 × "begroeiing aanwezig" en 14 × "geen begroeiing". Met AHN6 (ronde 9) is dat 26 × "begroeiing aanwezig" en 10 × "geen begroeiing".
+- Ronde 9: G-0007, G-0020 en G-0023 tellen niet meer (begroeid volgens infrarood). Hele gemeente: 463 → 269 meldingen (mogelijk verhard 434 → 240; plus-kenmerk onbekend 24 en klein vlak 5 ongewijzigd).
 
 ---
 
@@ -206,6 +213,22 @@ Ronde 4 haalde 11 foute meldingen weg (groen afgenomen) en 1 terechte (X-0012).
 De indeling in oorzaken is samengevat uit de vrije tekst. De letterlijke notities staan in de tabellen hierboven.
 
 ---
+
+### Ronde 9: infraroodcheck getoetst op alle beoordelingen
+
+Bronnen: `data/beoordelingen_2026-12-07.csv` (testgebied) en `data/beoordelingen_steekproef_2026-12-10.csv` (39 meldingen uit de steekproef van het gemeentedashboard: 16 terecht, 19 onterecht, 4 onzeker; van de onterechte zijn er 18 "rood op infrarood, begroeid"). Uitkomst van `python toets_beoordelingen.py`:
+
+| Set | Meldingen voor | terecht / onterecht / onzeker | % onterecht voor | Meldingen na | terecht / onterecht / onzeker | % onterecht na |
+| --- | --- | --- | --- | --- | --- | --- |
+| Testgebied | 11 | 5 / 6 / 0 | 54,5% | 8 | 5 / 3 / 0 | **37,5%** |
+| Steekproef gemeente | 39 | 16 / 19 / 4 | 54,3% | 24 | 14 / 6 / 4 | **30,0%** |
+| Samen | 50 | 21 / 25 / 4 | 54,3% | 32 | 19 / 9 / 4 | **32,1%** |
+
+- % onterecht = onterecht ÷ (terecht + onterecht); onzeker staat apart.
+- Weggevallen: 16 onterechte meldingen (G-0007, G-0020, G-0023; G-0016, G-0082, G-0145, G-0147, G-0155, G-0212, G-0499, G-0608, G-0610, G-0629, G-0634, G-0674, G-0721) en **2 terechte** (G-0433, stoep naast een haag, mediaan NDVI 0,17; G-0664, asfalt in schaduw, 0,21).
+- De schaduwuitzondering grijpt bij geen enkele beoordeelde melding in: het hoogste aandeel schaduw onder de 50 is 29%, en G-0664 meet 1%.
+- Overgebleven onterechte meldingen (9): onder meer dak of schuine foto (G-0011, G-0300), smalle strook (G-0013), "nog groen" (G-0031), boom (G-0546) en "rood op infrarood" met een mediaan net onder 0,10 (G-0083, G-0325, G-0398, G-0510).
+- De drempel is gekozen en getoetst op dezelfde 50 meldingen; dat is geen onafhankelijke toets.
 
 ## 6. Conclusies uit de data
 

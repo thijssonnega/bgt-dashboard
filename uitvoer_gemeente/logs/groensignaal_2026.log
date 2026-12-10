@@ -1,14 +1,14 @@
 Stap 1: luchtfoto 2026 ophalen
-  rgb 2026: bestaat al, hergebruikt: C:\Users\monic\OneDrive\Downloads\BGT_dashboard (1)\BGT_dashboard\data_gemeente\luchtfoto_2026_orthoHR_rgb.vrt
-  cir 2026: bestaat al, hergebruikt: C:\Users\monic\OneDrive\Downloads\BGT_dashboard (1)\BGT_dashboard\data_gemeente\luchtfoto_2026_orthoHRIR_cir.vrt
+  rgb 2026: bestaat al, hergebruikt: C:\Users\thijs\bgt-dashboard\data_gemeente\luchtfoto_2026_orthoHR_rgb.vrt
+  cir 2026: bestaat al, hergebruikt: C:\Users\thijs\bgt-dashboard\data_gemeente\luchtfoto_2026_orthoHRIR_cir.vrt
 Stap 2: groenindex per vlak
-  10582 vlakken -> C:\Users\monic\OneDrive\Downloads\BGT_dashboard (1)\BGT_dashboard\uitvoer_gemeente\data\groensignaal_per_vlak.csv
+  10582 vlakken -> C:\Users\thijs\bgt-dashboard\uitvoer_gemeente\data\groensignaal_per_vlak.csv
   2026: mediaan aandeel groen per vlak: EXG 0.58, NDVI 0.82, OCV 0.72
 Stap 3: meldingen
   eerder jaar 2024 (alleen informatie, veld eerder_groen):
-  rgb 2024: bestaat al, hergebruikt: C:\Users\monic\OneDrive\Downloads\BGT_dashboard (1)\BGT_dashboard\data_gemeente\luchtfoto_2024_orthoHR_rgb.vrt
-  cir 2024: bestaat al, hergebruikt: C:\Users\monic\OneDrive\Downloads\BGT_dashboard (1)\BGT_dashboard\data_gemeente\luchtfoto_2024_ortho25IR_cir.vrt
-  1786 meldingen -> C:\Users\monic\OneDrive\Downloads\BGT_dashboard (1)\BGT_dashboard\uitvoer_gemeente\dashboard\meldingen_groen.geojson
+  rgb 2024: bestaat al, hergebruikt: C:\Users\thijs\bgt-dashboard\data_gemeente\luchtfoto_2024_orthoHR_rgb.vrt
+  cir 2024: bestaat al, hergebruikt: C:\Users\thijs\bgt-dashboard\data_gemeente\luchtfoto_2024_ortho25IR_cir.vrt
+  1786 meldingen -> C:\Users\thijs\bgt-dashboard\uitvoer_gemeente\dashboard\meldingen_groen.geojson
   halen de meldingsdrempels: mogelijk_verhard 434 van 815, groensignaal_tegenstrijdig 543 van 971
 
   soort groen               vlakken          mogelijk_verhard  groensignaal_tegenstrijdig

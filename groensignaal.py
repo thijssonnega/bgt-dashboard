@@ -235,6 +235,18 @@ def licht_per_vlak(licht, ds, geom):
     binnen = ~geometry_mask([mapping(geom)], out_shape=stuk.shape, transform=ds.window_transform(win), all_touched=False)
     return stuk[binnen]
 
+# Ronde 9: aandeel schaduw van één vlak op de kleurenfoto, met het bestaande
+# schaduwfilter (groen_opencv.maak_lichtmasker: pixel in schaduw als V < schaduw_v).
+# Werkt op een uitsnede, dus ook op de tegels (.vrt) van de meetronde gemeente.
+def schaduw_aandeel(ds, geom, v_grens):
+    from groen_opencv import maak_lichtmasker
+    win = venster(ds, geom)
+    rgb = ds.read([1, 2, 3], window=win)
+    licht = maak_lichtmasker(rgb, rgb, v_grens)
+    binnen = ~geometry_mask([mapping(geom)], out_shape=licht.shape, transform=ds.window_transform(win), all_touched=False)
+    return round(float(1 - licht[binnen].mean()), 4) if binnen.any() else None
+
+
 # CIR-banden. De metadata noemt de volgorde niet; dit is de gangbare CIR-samenstelling
 # (NIR als rood, rood als groen, groen als blauw). Het script controleert dit: binnen de
 # BGT-vlakken moet band 1 gemiddeld hoger zijn dan band 2 (vegetatie reflecteert NIR).
@@ -1096,9 +1108,12 @@ def ahn_meting(f, ahn):
 # rijen_eerder (ronde 4): de groenwaarden van hetzelfde vlak in het eerdere jaar,
 # alleen voor het informatieveld eerder_groen bij mogelijk verhard.
 # ahn (ronde 5): ingelezen AHN (laad_ahn) voor het informatieveld ahn_oordeel.
-def maak_meldingen_groen(bron_pad, rijen, infos, met_cir, rijen_eerder=None, eerder_jaar=None, ahn=None):
+# schaduw (ronde 9): (pad kleurenfoto, schaduw_v) voor het veld schaduw_aandeel.
+def maak_meldingen_groen(bron_pad, rijen, infos, met_cir, rijen_eerder=None, eerder_jaar=None, ahn=None, schaduw=None):
     features = json.loads(Path(bron_pad).read_bytes())['features']
     meldingen = []
+    rgb_ds = rasterio.open(schaduw[0]) if schaduw else None
+    naar_rd = Transformer.from_crs(4326, 28992, always_xy=True)
     # De rijen staan in dezelfde volgorde als de vlakken, dus we kunnen ze
     # paarsgewijs langslopen.
     for i, (f, rij) in enumerate(zip(features, rijen)):
@@ -1106,10 +1121,19 @@ def maak_meldingen_groen(bron_pad, rijen, infos, met_cir, rijen_eerder=None, eer
         if typ:
             extra = ({'bgt_groen': bgt_groen(f['properties']),
                       **eerder_groen(rijen_eerder[i] if rijen_eerder else None, eerder_jaar),
-                      **ahn_oordeel(f, ahn)}
+                      **ahn_oordeel(f, ahn),
+                      # Ronde 9: voor de infraroodcheck in voeg_samen.py (NDVI_MEDIAAN_MAX,
+                      # SCHADUW_MAX_AANDEEL). Het signaal zelf verandert niet.
+                      'ndvi_mediaan': None if rij.get('ndvi_med') is None else round(rij['ndvi_med'], 4),
+                      'ndvi_jaar': JAAR,
+                      'schaduw_aandeel': (schaduw_aandeel(rgb_ds, shapely.transform(
+                          shape(f['geometry']), lambda c: np.column_stack(naar_rd.transform(c[:, 0], c[:, 1]))), schaduw[1])
+                          if rgb_ds is not None else None)}
                      if typ == 'mogelijk_verhard' else {'ahn_oordeel': 'n.v.t.'})
             meldingen.append((typ, f, toelichting(rij, met_cir), rij['oppervlakte_m2'],
                               *zeef_groen(rij, typ, met_cir, f['properties']), *ocv_oordeel_groen(rij, typ), extra))
+    if rgb_ds is not None:
+        rgb_ds.close()
     # Zonder infrarood kan "tegenstrijdig" niet voorkomen, dus dat type laten we dan weg.
     typen = TYPEN if met_cir else {k: v for k, v in TYPEN.items() if k == 'mogelijk_verhard'}
     # G- in plaats van M-, zodat ID's niet botsen na samenvoegen met meldingen.geojson
@@ -1499,7 +1523,9 @@ def main():
             print(f'  LET OP: luchtfoto {eerder_jaar} niet gelukt; eerder_groen wordt "geen waarde".\n  {e}')
     # Ronde 5, proef: AHN-hoogte per vlak "mogelijk verhard" (alleen informatie).
     ahn = laad_ahn(args.data, args.ahn_map)
-    resultaat = maak_meldingen_groen(args.bestand, rijen, infos, met_cir, rijen_eerder, eerder_jaar, ahn)
+    # Ronde 9: aandeel schaduw per vlak mogelijk verhard (bestaand schaduwfilter, schaduw_v uit drempels.json).
+    schaduw = (rgb_pad, lees_drempels(D)['schaduw_v'])
+    resultaat = maak_meldingen_groen(args.bestand, rijen, infos, met_cir, rijen_eerder, eerder_jaar, ahn, schaduw)
     if ahn is not None:
         resultaat['metadata']['ahn_proef'] = {
             **{k: v for k, v in ahn['info'].items() if k in ('ahn_versie', 'inwinperiode_metadata', 'opmerking', 'service', 'bbox_rd')},

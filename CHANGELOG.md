@@ -1,5 +1,43 @@
 # Wijzigingen
 
+## Ronde 9 (10-12-2026): infraroodcheck voor "mogelijk verhard of kaal", AHN6 als informatie
+
+**Besluit opdrachtgever.** Een vlak is begroeid als het rood terugkomt op infrarood, ongeacht hoe het er op de kleurenfoto uitziet. Een melding "mogelijk verhard of kaal" vervalt daarom als de mediaan NDVI 2026 van het vlak boven 0,10 ligt. Uitzondering: ligt meer dan de helft van het vlak in de schaduw (bestaand schaduwfilter), dan geldt de check niet en blijft de melding staan met "schaduw, NDVI onbetrouwbaar". G-0433 (stoep naast een haag) en G-0664 (asfalt in schaduw) zijn na controle terecht.
+
+**Eerst getoetst op 50 beoordelingen** (11 testgebied, 39 steekproef gemeente). D zonder en D met schaduwuitzondering geven precies hetzelfde: geen enkel beoordeeld vlak heeft meer dan 50% schaduw (V < 60), ook G-0664 niet (1%). De uitzondering haalt dus geen onterechte meldingen terug en geen terechte; volgens de afspraak ("minstens zo goed") is de versie mét uitzondering ingevoerd. Ook in de hele gemeente grijpt de uitzondering nu nergens in.
+
+**Wat is aangepast**
+- `drempels.json`, deel "melding": `NDVI_MEDIAAN_MAX` 0,10 en `SCHADUW_MAX_AANDEEL` 0,5, met onderbouwing. De signaal-drempels, de ID's en de signalen zelf zijn gelijk (per ID gecontroleerd: type, lokaal_id, ernst, drempeluitkomst, toelichting en geometrie van alle 353 en 4.248 signalen).
+- `groensignaal.py`: per signaal mogelijk verhard de informatievelden `ndvi_mediaan`, `ndvi_jaar` en `schaduw_aandeel` (deel van de pixels met V < `opencv.schaduw_v` op de kleurenfoto 2026).
+- `voeg_samen.py`: de infraroodcheck na de score per vlak. Vervallen meldingen blijven als signaal in de data met `reden_melding` "Telt niet als melding: begroeid volgens infrarood (mediaan NDVI x,xx)." en `infraroodcheck` = "begroeid"; te zien met het vinkje "Ook signalen tonen". Alleen het signaal zelf verandert; de score van het vlak blijft gelijk. Metadata `infraroodcheck` met de aantallen.
+- Dashboard: in het detailpaneel bij elke melding mogelijk verhard de mediaan NDVI 2026, het aandeel schaduw en de uitkomst van de check. AHN6 in plaats van AHN4 (informatie, geen filter).
+- `download_ahn.py --ahn-bron dataportaal` werkt nu ook voor de gemeente (`--gebied`, kaartbladen + `.vrt`). Kaartbladen 128000_445000 en 128000_446000 staan niet in de AHN6-lijsten; vlakken daar krijgen "geen data". `meetronde_gemeente.py`: opties `--ahn-bron dataportaal` en `--niet-meten` (bouwt opnieuw zonder de looptijdmeting van 07-12 te overschrijven).
+- `toets_beoordelingen.py`: toetst de check op alle beoordelingen.
+- `data/beoordelingen_steekproef_2026-12-10.csv`: dashboard-export van de steekproef (39 meldingen).
+
+**Resultaat**
+
+| | Testgebied voor → na | Gemeente voor → na |
+| --- | --- | --- |
+| Mogelijk verhard of kaal | 11 → **8** | 434 → **240** |
+| Plus-kenmerk onbekend | 0 → 0 | 24 → 24 |
+| Klein vlak | 0 → 0 | 5 → 5 |
+| **Meldingen totaal** | **11 → 8** | **463 → 269** |
+| Signalen | 353 → 353 | 4.248 → 4.248 |
+
+Aandeel onterecht (beoordeelde meldingen, onzeker apart): testgebied 54,5% → 37,5%; steekproef 54,3% → 30,0%; samen 54,3% → **32,1%**. Weggevallen: 16 onterechte en 2 terechte meldingen (G-0433, G-0664).
+
+**Open punten**
+- G-0433 en G-0664 zijn terecht maar vallen weg (mediaan NDVI 0,17 en 0,21). Bij G-0664 ziet het schaduwfilter de schaduw niet (1%).
+- M-0221 (plus-kenmerk onbekend, gemeente) blijft een melding doordat het vlak score 3 haalt mét de vervallen melding mogelijk verhard op hetzelfde vlak. Zonder die bijdrage zou de score 1 zijn. Besluiten of een vervallen melding nog mag meetellen voor de score van het vlak.
+- De drempel is gekozen en getoetst op dezelfde 50 meldingen. Een nieuwe steekproef is nodig om het effect onafhankelijk te bevestigen.
+
+## Ronde 8 (10-12-2026): proeven AHN6 en NDVI (branches `feature/ahn6-proef`, `feature/ndvi-meerjaren-proef`)
+
+Alleen proeven; de meldingen veranderden niet. Zie `docs/proef_ahn6.md` en `docs/proef_ndvi_meerjaren.md`.
+- **AHN6 als filter** (Dataportaal AHN, kaartbladen 0,5 m): 11 meldingen → 57,1% onterecht (AHN4: 71,4%). Helpt niet; wel beter dan AHN4.
+- **NDVI 2026 en groen in 2025** (varianten A–F, vooraf vastgelegd), op 50 beoordelingen: mediaan NDVI > 0,10 haalt 16 van 25 onterechte en 2 van 21 terechte weg (54,3% → 32,1%). Groen in 2025 (B) raakt een echte wijziging (G-0805); AHN6 (E) helpt niet.
+
 ## Meetronde gemeente (07-12-2026, branch `feature/gemeente-meetronde`)
 
 De keten is gedraaid voor de hele gemeente IJsselstein: 10.582 begroeide terreindelen binnen grens GM0353, uit de PDOK OGC API. Dit is een meting, geen nieuw product, en er zijn geen drempels aangepast. Zie `docs/meetronde_gemeente.md`.
