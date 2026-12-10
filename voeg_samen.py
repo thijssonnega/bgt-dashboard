@@ -305,6 +305,18 @@ def voeg_samen(paden, zonder_typen=(), vervang=None, drempels=None, info_telt_me
         'uitleg': ('Ronde 9: een signaal mogelijk verhard of kaal dat anders als melding zou tellen, telt niet als '
                    'de mediaan NDVI boven NDVI_MEDIAAN_MAX ligt (begroeid volgens infrarood), behalve als meer dan '
                    'SCHADUW_MAX_AANDEEL van het vlak in de schaduw ligt (NDVI onbetrouwbaar).')}
+    # Ronde 10: welke soorten het dashboard niet toont (alleen weergave; de signalen blijven
+    # in de data en tellen mee zoals altijd). Soorten die (nog) niet in dit bestand staan, worden
+    # gemeld maar niet als fout behandeld: groen afgenomen/toegenomen komen pas bij de tweede
+    # samenvoeging (v3) erbij.
+    if 'dashboard' in drempels:
+        verbergen = dr.waarde(drempels, 'dashboard', 'verbergen_in_dashboard')
+        niet_hier = sorted(set(verbergen) - set(typen))
+        if niet_hier:
+            print(f'  verbergen_in_dashboard: {niet_hier} komen in dit bestand niet voor')
+        meta['dashboard'] = {'verbergen_in_dashboard': list(verbergen),
+                             'uitleg': 'Alleen weergave: deze soorten toont het dashboard niet (ook niet met '
+                                       '"Ook signalen tonen"). Ze blijven in de data en worden nog steeds berekend.'}
     # Ronde 3: OpenCV-oordeel per soort, apart voor meldingen en voor alle signalen.
     # Alleen informatie; het verandert niets aan telt_als_melding.
     oordeel = {'meldingen': collections.defaultdict(collections.Counter), 'signalen': collections.defaultdict(collections.Counter)}
