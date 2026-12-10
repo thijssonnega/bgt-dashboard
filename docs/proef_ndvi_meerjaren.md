@@ -1,8 +1,71 @@
 # Proef NDVI en meerdere jaren voor "mogelijk verhard of kaal" (10-12-2026)
 
-Ronde 2 (50 beoordeelde meldingen) staat bovenaan; ronde 1 (alleen het testgebied) staat eronder.
+Ronde 3 (aanvulling "rood beetje" + AHN6, na invoering van ronde 9) staat bovenaan, daarna ronde 2 (50 beoordeelde meldingen) en ronde 1 (alleen het testgebied).
 
 Branch `feature/ndvi-meerjaren-proef` (vanaf `feature/ahn6-proef`). Alleen een proef. De signaal-drempels (en dus de ID's) en `telt_als_melding` zijn niet veranderd, en `dashboard/` en `uitvoer_gemeente/` zijn niet aangeraakt. Er is niet met drempels geschoven: alleen de vooraf afgesproken varianten zijn doorgerekend.
+
+## Ronde 3 (na invoering ronde 9): "rood beetje" en AHN6 (proef, niet ingevoerd)
+
+**Vraag.** Helpt een aanvulling op de infraroodcheck van ronde 9? Extra regel: geen melding als de mediaan NDVI 2026 boven ROOD_BEETJE ligt (maar op of onder 0,10) **én** AHN6 "begroeiing aanwezig" ziet (0,5 m, 30%). ROOD_BEETJE = 0,03 / 0,05 / 0,08, vooraf vastgelegd. Uitgangspunt is de uitvoer van ronde 9 (testgebied 8 meldingen, gemeente 268). Niets ingevoerd. Script: `python proef_rood_beetje.py`, uitvoer in `uitvoer_ndvi_meerjaren/rood_beetje.md`.
+
+### Uitkomst
+
+**Geen van de drie varianten helpt.** Elke variant haalt minstens evenveel terechte als onterechte meldingen weg.
+
+| Variant | Extra weg: onterecht | Extra weg: terecht | Testgebied | Steekproef | Samen | Gemeente over |
+| --- | --- | --- | --- | --- | --- | --- |
+| Nu (ronde 9) | - | - | 37,5% | 30,0% | **32,1%** | 268 |
+| ROOD_BEETJE 0,03 | 2 (G-0011, G-0546) | 4 (G-0015, G-0239, G-0313, G-0333) | 33,3% | 31,2% | 31,8% | 221 |
+| ROOD_BEETJE 0,05 | 1 (G-0546) | 4 (G-0015, G-0239, G-0313, G-0333) | 42,9% | 31,2% | 34,8% | 232 |
+| ROOD_BEETJE 0,08 | 0 | 1 (G-0015) | 42,9% | 30,0% | 33,3% | 258 |
+
+- Percentages: onterecht ÷ (terecht + onterecht) van de beoordeelde meldingen die overblijven. Er valt geen onzekere melding extra weg; de 4 onzekere blijven apart.
+- **0,03** zakt op alle 50 maar 0,3 procentpunt (32,1% → 31,8%), maar kost 4 terechte meldingen voor 2 onterechte. In de gemeente vallen 46 meldingen mogelijk verhard weg, en daardoor ook M-0112 (plus-kenmerk onbekend), dat zijn score alleen dankzij zo'n melding haalde (zelfde principe als M-0221 in ronde 9).
+- **0,05** haalt 1 onterechte en 4 terechte weg: slechter (34,8%). Gemeente: 36 weg.
+- **0,08** haalt alleen de terechte G-0015 weg: slechter (33,3%). Gemeente: 10 weg.
+- Oorzaak: AHN6 ziet "begroeiing aanwezig" ook bij vier terechte, verharde vlakken met een iets rode NDVI (G-0015, G-0239, G-0313, G-0333). Dat past bij de AHN6-proef (`docs/proef_ahn6.md`): hoogte op verharding kan van auto's, voorwerpen of overhangende kruinen komen. Dat is niet nagekeken.
+
+### Beoordeelde meldingen met mediaan NDVI tussen 0 en 0,10
+
+Gesorteerd op mediaan NDVI. "Valt weg" = bij ROOD_BEETJE 0,03 / 0,05 / 0,08.
+
+| ID | Oordeel | Mediaan NDVI | AHN6 | Valt weg | Notitie |
+| --- | --- | --- | --- | --- | --- |
+| G-0207 | onzeker | 0,003 | begroeiing aanwezig | - / - / - | Je kan het niet zien, groen zit tegen of onder het gebouw aan |
+| G-0808 | terecht | 0,005 | geen begroeiing | - / - / - | - |
+| G-0008 | terecht | 0,009 | geen begroeiing | - / - / - | er is wat verhard |
+| G-0146 | terecht | 0,015 | geen begroeiing | - / - / - | Klopt wel redelijk, er zijn wel stukjes groen maar niet een volledig goeie lijn er zijn ook stukjes niet meer begroeid |
+| G-0030 | terecht | 0,016 | geen begroeiing | - / - / - | is verhard |
+| G-0220 | terecht | 0,023 | geen begroeiing | - / - / - | is verhard |
+| G-0673 | onzeker | 0,024 | begroeiing aanwezig | - / - / - | Foto is schuin, groen zit waarschijnlijk langs het pand kan je niet zien op de foto |
+| G-0027 | terecht | 0,029 | begroeiing aanwezig | - / - / - | asfalt |
+| G-0011 | onterecht | 0,040 | begroeiing aanwezig | ja / - / - | je ziet alleen een dak vanwege schuine foto |
+| G-0546 | onterecht | 0,051 | begroeiing aanwezig | ja / ja / - | Boom, AHN begroeiing rood op infrarood |
+| G-0239 | **terecht** | 0,052 | begroeiing aanwezig | ja / ja / - | is verhard |
+| G-0271 | terecht | 0,054 | geen begroeiing | - / - / - | Er lijkt een deel verhard te zijn aan de linkerkant |
+| G-0313 | **terecht** | 0,055 | begroeiing aanwezig | ja / ja / - | Zal wel verhard zijn |
+| G-0013 | onterecht | 0,055 | geen begroeiing | - / - / - | gewoon een heel dun strookje gras, door de slechte resolutie van de foto kan je het niet zo goed zien maar je ziet nog wel rood terug komen lichtjes en groen |
+| G-0798 | terecht | 0,059 | geen begroeiing | - / - / - | is verhard |
+| G-0690 | terecht | 0,060 | geen begroeiing | - / - / - | verhard |
+| G-0333 | **terecht** | 0,076 | begroeiing aanwezig | ja / ja / - | Is verhard |
+| G-0015 | **terecht** | 0,081 | begroeiing aanwezig | ja / ja / ja | terecht: verhard |
+| G-0031 | onterecht | 0,084 | geen begroeiing | - / - / - | er is nog wel groen |
+| G-0398 | onterecht | 0,092 | geen begroeiing | - / - / - | Is een struik, komt niet als groen maar wel als rood terug |
+| G-0034 | terecht | 0,094 | geen begroeiing | - / - / - | terecht: geasfalteerd |
+| G-0510 | onterecht | 0,096 | geen begroeiing | - / - / - | ahn4 zegt geen boom, ik zie wel een boom. Komt ook rood op infrarood terug. begroeid |
+| G-0325 | onterecht | 0,097 | geen begroeiing | - / - / - | Komt wel rood terug |
+| G-0083 | onterecht | 0,098 | geen begroeiing | - / - / - | Ook wat gedroogd gras, er komt nog steeds op de infrarood nog wel wat rood naar boven maar wel lichtjes |
+| G-0099 | onzeker | 0,099 | geen begroeiing | - / - / - | Kan het niet goed zien, zijn maar paar pixels lijkt zwart of heel donker rood misschien |
+
+Wat de tabel laat zien:
+- De onterechte meldingen tussen 0,08 en 0,10 die "rood op infrarood" zijn (G-0398, G-0510, G-0325, G-0083), hebben **geen** AHN6-begroeiing. De extra regel raakt ze dus niet, bij geen enkele waarde van ROOD_BEETJE.
+- AHN6 "begroeiing aanwezig" zit in dit bereik vooral bij terechte en onzekere meldingen (G-0027, G-0239, G-0313, G-0333, G-0015, G-0207, G-0673). Onterecht zijn alleen G-0011 (dak) en G-0546 (boom).
+
+### Conclusie ronde 3
+
+Niet invoeren. AHN6 onderscheidt in dit NDVI-bereik terecht niet van onterecht; de foute meldingen met een beetje rood hebben juist geen hoogte. Ronde 9 (mediaan NDVI > 0,10) blijft ongewijzigd.
+
+---
 
 ## Ronde 2: 50 beoordeelde meldingen (testgebied + steekproef gemeente)
 
