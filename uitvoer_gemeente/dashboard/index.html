@@ -230,7 +230,8 @@
   let vlakkenData = null, vlakkenMeta = {}, vlakkenLaag = null;
   // OpenCV-kaartlaag: standaard uit
   let ocvData = null, ocvLaag = null;
-  const lagenState = { vlakken: true, meldingen: true, klassen: new Set(), ocv: false };
+  // opvullen: meldingsvlakken met kleur vullen (standaard uit, dan alleen omlijning zodat de luchtfoto zichtbaar blijft)
+  const lagenState = { vlakken: true, meldingen: true, klassen: new Set(), ocv: false, opvullen: false };
 
   // ---------- Kaart ----------
   const map = L.map('kaart', { zoomSnap: 0.25, zoomDelta: 0.5, maxZoom: 21 }).setView([52.0316, 5.0455], 15);
@@ -280,14 +281,17 @@
   const gefilterd = () => alle.filter((f) => zichtbaar(f));
 
   // ---------- Stijl ----------
+  // Zonder "Vlakken opvullen" is de vulling doorzichtig (fillOpacity 0). fill blijft aan, zodat
+  // het vlak binnen de omlijning klikbaar blijft.
+  const vulling = (o) => lagenState.opvullen ? o : 0;
   const stijl = (f) => {
     const p = f.properties, kleur = typeKleur[p.type] || '#888';
     const klaar = statusVan(p.id) !== 'onbeoordeeld';
     // Signalen die niet als melding tellen (alleen zichtbaar met het vinkje): dun en gestippeld.
-    if (!telt(f)) return { color: kleur, weight: 1.5, opacity: 0.8, fillColor: kleur, fillOpacity: 0.08, dashArray: '2 4' };
+    if (!telt(f)) return { color: kleur, weight: 1.5, opacity: 0.8, fill: true, fillColor: kleur, fillOpacity: vulling(0.08), dashArray: '2 4' };
     return {
       color: kleur, weight: p.ernst === 'hoog' ? 3 : 2, opacity: 1,
-      fillColor: kleur, fillOpacity: klaar ? 0.1 : 0.38,
+      fill: true, fillColor: kleur, fillOpacity: vulling(klaar ? 0.1 : 0.38),
       dashArray: (klaar || p.type === 'open_ruimte') ? '5 4' : null,
     };
   };
@@ -451,6 +455,10 @@
       const aanM = el('input', { type: 'checkbox', id: 'l-meldingen', checked: lagenState.meldingen });
       aanM.addEventListener('change', () => { lagenState.meldingen = aanM.checked; herteken(); });
       paneel.append(el('label', { class: 'rij zonder' }, aanM, el('span', { text: 'Meldingen' }), el('span', { class: 'aantal', text: String(alle.filter(telt).length) })));
+      const aanV = el('input', { type: 'checkbox', id: 'l-opvullen', checked: lagenState.opvullen });
+      aanV.addEventListener('change', () => { lagenState.opvullen = aanV.checked; if (geoLaag) geoLaag.setStyle(stijl); });
+      paneel.append(el('label', { class: 'rij zonder', title: 'Meldingen en signalen met kleur vullen. Uit: alleen de omlijning, zodat de luchtfoto zichtbaar blijft.' },
+        aanV, el('span', { text: 'Vlakken opvullen' }), el('span')));
 
       // Kaartlaag "Groen volgens OpenCV" (standaard uit) met legenda
       if (ocvData) {
