@@ -266,6 +266,8 @@
   map.on('baselayerchange', (e) => { actieveAchtergrond = e.layer; geladen = 0; mislukt = 0; $('tegelmelding').hidden = true; });
 
   // ---------- Filters ----------
+  // Zoekveld: losse termen, gescheiden door komma's, puntkomma's of spaties (al in kleine letters).
+  const zoekTermen = (tekst) => tekst.split(/[\s,;]+/).filter(Boolean);
   const zichtbaar = (f, negeerStatus) => {
     const p = f.properties;
     if (!state.ookSignalen && !telt(f)) return false;
@@ -273,8 +275,9 @@
     if (!state.types.has(p.type) || !state.ernsten.has(p.ernst)) return false;
     if (!negeerStatus && state.status !== 'alle' && statusVan(p.id) !== state.status) return false;
     if (state.zoek) {
+      // Meerdere termen (gescheiden door komma's of spaties): tonen als minstens één term past (OF).
       const hooi = [p.id, p.lokaal_id, p.toelichting, (typeInfo[p.type] || {}).label].join(' ').toLowerCase();
-      if (!hooi.includes(state.zoek)) return false;
+      if (!zoekTermen(state.zoek).some((t) => hooi.includes(t))) return false;
     }
     return true;
   };
@@ -524,7 +527,7 @@
     paneel.append(sel);
 
     paneel.append(el('h2', { text: 'Zoeken' }));
-    const zoek = el('input', { type: 'search', id: 'f-zoek', placeholder: 'ID, lokaal_id of tekst', value: state.zoek });
+    const zoek = el('input', { type: 'search', id: 'f-zoek', placeholder: 'ID, lokaal_id of tekst; meerdere met komma', title: "Meerdere termen, gescheiden door komma's of spaties: toont alles wat op minstens één term past", value: state.zoek });
     zoek.addEventListener('input', () => { state.zoek = zoek.value.trim().toLowerCase(); herteken({ filtersBehouden: true }); });
     paneel.append(zoek);
 
