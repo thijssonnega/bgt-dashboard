@@ -1,3 +1,4 @@
+  verbergen_in_dashboard: ['groen_afgenomen', 'groen_toegenomen'] komen in dit bestand niet voor
 1902 + 1786 = 3688 meldingen, geen dubbele id's -> C:\Users\thijs\bgt-dashboard\uitvoer_gemeente\dashboard\meldingen_alle.geojson
 268 meldingen (3688 signalen); score per vlak minimaal 2, info telt niet mee
   meldingen (signalen) per soort:

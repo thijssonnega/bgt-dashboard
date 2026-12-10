@@ -1,5 +1,33 @@
 # Wijzigingen
 
+## Ronde 10 (10-12-2026): dashboard eenvoudiger voor de gemeente
+
+Alleen weergave. De drempels, de ID's, de berekeningen en welke signalen als melding tellen zijn niet veranderd: alle features in de meldingenbestanden zijn gelijk (gecontroleerd tegen `main`); alleen de metadata heeft er het deel `dashboard` bij.
+
+**Verborgen** (ook met "Ook signalen tonen"): groen afgenomen, groen toegenomen, groensignaal tegenstrijdig, randobject en ingesloten open ruimte. Ze blijven in de data en worden nog steeds berekend.
+- Instelbaar in `drempels.json`, nieuw deel "dashboard" → `verbergen_in_dashboard`, met onderbouwing per soort: minder of meer groen is volgens de opdrachtgever geen BGT-mutatie (12 van de 13 beoordeelde signalen groen afgenomen waren onterecht); groensignaal tegenstrijdig en ingesloten open ruimte zijn info en tellen nooit mee; randobject komt alleen door de afbakening van het gebied.
+- `voeg_samen.py` zet de instelling in de metadata (`metadata.dashboard`); het dashboard leest hem daar.
+- Verborgen soorten tellen niet mee in "signalen zichtbaar", de voortgang en de aantallen per soort. Bestaande beoordelingen van verborgen signalen blijven bij export en import bewaard.
+
+**Verplaatst:** de zes controles op de BGT-gegevens (ongeldige geometrie, overlap tussen vlakken, dubbele geometrie, dubbel lokaal_id, leeg basisveld, waarde buiten domein) staan in het filterpaneel in een eigen blok "Controles op BGT-gegevens", standaard ingeklapt. Vindt een controle iets, dan klapt het blok open en staat er bovenaan een rode waarschuwing met het aantal per soort. De controles blijven draaien.
+
+**Weggehaald:** het vinkje "Alleen meldingen die OpenCV bevestigt (beta)". Het OpenCV-oordeel in het detailpaneel en de OpenCV-kaartlaag blijven.
+
+**Resultaat**
+
+| | Testgebied | Gemeente |
+| --- | --- | --- |
+| Meldingen (gelijk) | 8 | 268 |
+| Signalen in de data (gelijk) | 353 | 4.248 |
+| Signalen getoond met "Ook signalen tonen" | 145 (was 353) | 1.806 (was 4.248) |
+
+**Getest:**
+- **Laden:** beide dashboards laden zonder JavaScript-fouten.
+- **Meldingen:** gelijk gebleven, met dezelfde ID's.
+- **Zoeken:** op meerdere ID's werkt het nog (lijst van 40 ID's: 25 meldingen, 40 met signalen).
+- **Waarschuwing:** getest met een bewust kapotte kopie van de data (2 × overlap, 1 × leeg basisveld; niet gecommit). Het blok klapt open en de waarschuwing verschijnt.
+- **Looptijdmeting:** de meting van 07-12 is niet overschreven (`--niet-meten`).
+
 ## Ronde 9 (10-12-2026): infraroodcheck voor "mogelijk verhard of kaal", AHN6 als informatie
 
 **Besluit opdrachtgever.** Een vlak is begroeid als het rood terugkomt op infrarood, ongeacht hoe het er op de kleurenfoto uitziet. Een melding "mogelijk verhard of kaal" vervalt daarom als de mediaan NDVI 2026 van het vlak boven 0,10 ligt. Uitzondering: ligt meer dan de helft van het vlak in de schaduw (bestaand schaduwfilter), dan geldt de check niet en blijft de melding staan met "schaduw, NDVI onbetrouwbaar". G-0433 (stoep naast een haag) en G-0664 (asfalt in schaduw) zijn na controle terecht.
