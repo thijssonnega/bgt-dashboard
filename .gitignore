@@ -4,3 +4,16 @@ oud/
 # Python
 __pycache__/
 *.pyc
+
+# AHN-hoogtedata (opnieuw te downloaden met download_ahn.py)
+data/ahn/
+
+# Proef HR-infrarood (branch feature/hr-cir-proef): luchtfoto's op 0,08 m
+data/hr/
+
+# Meetronde gemeente (branch feature/gemeente-meetronde): downloads voor de hele gemeente
+data_gemeente/
+
+# AHN6-proef (branch feature/ahn6-proef): kaartbladen van het Dataportaal AHN
+# (opnieuw te downloaden met download_ahn.py --ahn-bron dataportaal)
+data/ahn6/

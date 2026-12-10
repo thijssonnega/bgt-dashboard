@@ -1,0 +1,72 @@
+Stap 1: luchtfoto 2024 en 2026 ophalen
+  rgb 2024: bestaat al, hergebruikt: C:\Users\thijs\bgt-dashboard\data_gemeente\luchtfoto_2024_orthoHR_rgb.vrt
+  cir 2024: bestaat al, hergebruikt: C:\Users\thijs\bgt-dashboard\data_gemeente\luchtfoto_2024_ortho25IR_cir.vrt
+  rgb 2026: bestaat al, hergebruikt: C:\Users\thijs\bgt-dashboard\data_gemeente\luchtfoto_2026_orthoHR_rgb.vrt
+  cir 2026: bestaat al, hergebruikt: C:\Users\thijs\bgt-dashboard\data_gemeente\luchtfoto_2026_orthoHRIR_cir.vrt
+  opnameperiode rgb 2024 volgens metadata: 2024-01-01 t/m 2024-06-01
+  opnameperiode cir 2024 volgens metadata: 2024-05-15 t/m 2024-08-15
+  opnameperiode rgb 2026 volgens metadata: 2026-01-01 t/m 2026-06-01
+  opnameperiode cir 2026 volgens metadata: 2026-01-01 t/m 2026-06-01
+  LET OP: cir van 2024 en 2026 is in verschillende maanden opgenomen.
+  LET OP: in 2024 komen RGB en infrarood uit verschillende vluchten (andere periode).
+  LET OP: ander product voor cir: 2024_ortho25IR tegenover 2026_orthoHRIR (beide op 0.25 m opgevraagd).
+  conditie op de foto: RGB 2024 donkere opname, blad per plek verschillend, 2026 in blad; infrarood 2024 in blad, 2026 in blad
+  mediaan hele gebied: EXG 0.096 -> 0.096 (+0.000), NDVI 0.271 -> 0.316 (+0.044)
+  schaduwfilter OpenCV AAN (V < 60 in één van beide jaren telt niet mee), per vlak berekend (meetronde gemeente)
+Stap 2: groenindex per vlak, per jaar
+  10582 vlakken -> C:\Users\thijs\bgt-dashboard\uitvoer_gemeente\data\groensignaal_2024_2026.csv
+  2024: mediaan aandeel groen per vlak: EXG 0.42, NDVI 0.41, OCV 0.64
+  2026: mediaan aandeel groen per vlak: EXG 0.58, NDVI 0.82, OCV 0.78
+  mediane verandering aandeel groene pixels 2024 -> 2026 per soort (ExG / NDVI):
+    bodembedekkers            +0.04 / +0.45
+    bosplantsoen              +0.26 / +0.00
+    bouwland                  -0.01 / +0.01
+    braakliggend              +0.09 / +0.23
+    fruitteelt                +0.09 / +0.23
+    gemengd bos               +0.09 / +0.23
+    gras- en kruidachtigen    +0.07 / +0.22
+    grasland agrarisch        -0.00 / +0.02
+    grasland overig           +0.11 / +0.06
+    griend en hakhout         +0.09 / +0.23
+    heesters                  +0.14 / +0.37
+    hoogstam boomgaarden      +0.09 / +0.23
+    houtwal                   +0.10 / -0.02
+    laagstam boomgaarden      +0.09 / +0.23
+    loofbos                   +0.21 / -0.01
+    planten                   +0.09 / +0.28
+    plus onbekend             -0.07 / +0.13
+    rietland                  -0.45 / -0.52
+    struiken                  +0.19 / +0.00
+    struikrozen               +0.09 / +0.23
+  mediane verandering aandeel groene pixels, alle bruikbare vlakken: EXG +0.090, NDVI +0.234
+  robuuste spreiding afwijking EXG: 0.244
+  robuuste spreiding afwijking NDVI: 0.283
+Stap 3: meldingen
+  560 meldingen -> C:\Users\thijs\bgt-dashboard\uitvoer_gemeente\dashboard\meldingen_groen_verschil_2024_2026.geojson
+  halen de meldingsdrempels: groen_afgenomen 272 van 291, groen_toegenomen 242 van 269
+
+  soort groen               vlakken     groen_afgenomen    groen_toegenomen
+  gras- en kruidachtigen       4825                 105                  79
+  heesters                     4136                 114                 145
+  grasland agrarisch            411                  24                  10
+  bosplantsoen                  335                   7                   2
+  plus onbekend                 279                  25                  10
+  planten                       248                   3                  14
+  grasland overig               141                   2                   3
+  loofbos                        67                   2                   0
+  bodembedekkers                 61                   6                   3
+  bouwland                       23                   2                   3
+  struiken                       13                   0                   0
+  houtwal                        12                   0                   0
+  rietland                       12                   0                   0
+  fruitteelt                      8                   0                   0
+  gemengd bos                     6                   1                   0
+  braakliggend                    1                   0                   0
+  struikrozen                     1                   0                   0
+  griend en hakhout               1                   0                   0
+  hoogstam boomgaarden            1                   0                   0
+  laagstam boomgaarden            1                   0                   0
+
+  49 vlakken zonder oordeel (minder dan 16 pixels of minder dan 80% op de foto).
+  69 meldingen met registratiejaar na 2024 (gemarkeerd in de toelichting).
+  gevoeligheid (afgenomen / toegenomen): 0.30 -> 497 / 516, 0.40 -> 291 / 269, 0.50 -> 185 / 119, 0.60 -> 123 / 39
