@@ -7,7 +7,7 @@
     was in meldingen_groen_verschil_2024_2026.geojson: label 'Groen toegenomen', uitleg 'Het vlak is in 2026 duidelijk groener dan verwacht op basis van 2024 e'...
     nu: label 'Groen toegenomen', ernst 'info'
     controle op gelijke uitleg tussen bronnen is voor dit type uitgezet; oorspronkelijke teksten staan in metadata.vervangen_typen
-269 meldingen (4248 signalen); score per vlak minimaal 2, info telt niet mee
+268 meldingen (4248 signalen); score per vlak minimaal 2, info telt niet mee
   meldingen (signalen) per soort:
      0 (  0)  ongeldige_geometrie
      0 (  0)  overlap
@@ -15,7 +15,7 @@
      0 (  0)  dubbel_lokaal_id
      0 (  0)  leeg_basisveld
      0 (  0)  waarde_buiten_domein
-    24 (279)  plus_onbekend
+    23 (279)  plus_onbekend
      5 (712)  klein_vlak
      0 (176)  randobject
      0 (735)  open_ruimte
