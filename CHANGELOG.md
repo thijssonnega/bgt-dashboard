@@ -44,6 +44,12 @@ Alleen proeven; de meldingen veranderden niet. Zie `docs/proef_ahn6.md` en `docs
 - **AHN6 als filter** (Dataportaal AHN, kaartbladen 0,5 m): 11 meldingen → 57,1% onterecht (AHN4: 71,4%). Helpt niet; wel beter dan AHN4.
 - **NDVI 2026 en groen in 2025** (varianten A–F, vooraf vastgelegd), op 50 beoordelingen: mediaan NDVI > 0,10 haalt 16 van 25 onterechte en 2 van 21 terechte weg (54,3% → 32,1%). Groen in 2025 (B) raakt een echte wijziging (G-0805); AHN6 (E) helpt niet.
 
+## Dashboard: weergave en zoeken (10-12-2026, branch `feature/gemeente-meetronde`)
+
+Alleen weergave; data en meldingen ongewijzigd. In `dashboard/` en `uitvoer_gemeente/dashboard/`.
+- Meldingen en signalen worden standaard alleen als omlijning getekend (geen vulling), zodat de luchtfoto zichtbaar blijft. Vinkje "Vlakken opvullen" onder Kaartlagen (standaard uit) zet de vulling terug. Het vlak blijft klikbaar binnen de omlijning (commit `3189ce7`).
+- Zoekveld: meerdere termen, gescheiden door komma's, puntkomma's of spaties, tonen alles wat op minstens één term past (OF); hoofdletters maken niet uit. Getest: een lijst van 40 ID's geeft precies 40 resultaten (commit `9c21371`).
+
 ## Meetronde gemeente (07-12-2026, branch `feature/gemeente-meetronde`)
 
 De keten is gedraaid voor de hele gemeente IJsselstein: 10.582 begroeide terreindelen binnen grens GM0353, uit de PDOK OGC API. Dit is een meting, geen nieuw product, en er zijn geen drempels aangepast. Zie `docs/meetronde_gemeente.md`.
@@ -60,7 +66,7 @@ De keten is gedraaid voor de hele gemeente IJsselstein: 10.582 begroeide terrein
 - Oude versie (24 meldingen, ronde 1–3) tegenover nu (11): 17 van 23 beoordeelde meldingen onterecht (73,9%; M-0005 niet beoordeeld) → 6 van 11 (54,5%).
 - Oorzaken bij de 6 foute meldingen (notities): vlak is nog groen of begroeid 3×, dak over het vlak door de schuine foto 1×, smalle strook gras 1×, witte (bloeiende) boom 1×.
 
-**HR-proef (niet ingevoerd).** NDVI en ExG op 8 cm in plaats van 25 cm (branch `feature/hr-cir-proef`, `docs/proef_hr_cir.md` op die branch). Dezelfde 11 meldingen; de 6 foute meldingen blijven ook op 8 cm op 0–9% groen. Resolutie is dus niet de oorzaak van de foute meldingen. Voor 2024 is er geen HR-infrarood bij PDOK. Niet ingevoerd; code en meldingen op deze branch zijn ongewijzigd.
+**HR-proef (niet ingevoerd).** NDVI en ExG op 8 cm in plaats van 25 cm (branch `feature/hr-cir-proef`, tag `proef-hr-cir`; het verslag staat sinds `release/sprint6` ook in `docs/proef_hr_cir.md`). Dezelfde 11 meldingen; de 6 foute meldingen blijven ook op 8 cm op 0–9% groen. Resolutie is dus niet de oorzaak van de foute meldingen. Voor 2024 is er geen HR-infrarood bij PDOK. Niet ingevoerd; code en meldingen op deze branch zijn ongewijzigd.
 
 **Documentatie:** `docs/samenvatting_sprint6.md` bijgewerkt (beoordeling, oorzaken, HR-proef; alleen regel B beschreven). Ronde 1 hieronder: "regel B in plaats van regel A" → "score per BGT-vlak (regel B)".
 
