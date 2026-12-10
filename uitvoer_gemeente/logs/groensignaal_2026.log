@@ -1,0 +1,37 @@
+Stap 1: luchtfoto 2026 ophalen
+  rgb 2026: bestaat al, hergebruikt: C:\Users\thijs\bgt-dashboard\data_gemeente\luchtfoto_2026_orthoHR_rgb.vrt
+  cir 2026: bestaat al, hergebruikt: C:\Users\thijs\bgt-dashboard\data_gemeente\luchtfoto_2026_orthoHRIR_cir.vrt
+Stap 2: groenindex per vlak
+  10582 vlakken -> C:\Users\thijs\bgt-dashboard\uitvoer_gemeente\data\groensignaal_per_vlak.csv
+  2026: mediaan aandeel groen per vlak: EXG 0.58, NDVI 0.82, OCV 0.72
+Stap 3: meldingen
+  eerder jaar 2024 (alleen informatie, veld eerder_groen):
+  rgb 2024: bestaat al, hergebruikt: C:\Users\thijs\bgt-dashboard\data_gemeente\luchtfoto_2024_orthoHR_rgb.vrt
+  cir 2024: bestaat al, hergebruikt: C:\Users\thijs\bgt-dashboard\data_gemeente\luchtfoto_2024_ortho25IR_cir.vrt
+  1786 meldingen -> C:\Users\thijs\bgt-dashboard\uitvoer_gemeente\dashboard\meldingen_groen.geojson
+  halen de meldingsdrempels: mogelijk_verhard 434 van 815, groensignaal_tegenstrijdig 543 van 971
+
+  soort groen               vlakken          mogelijk_verhard  groensignaal_tegenstrijdig
+  gras- en kruidachtigen       4825                       387                       254
+  heesters                     4136                       289                       624
+  grasland agrarisch            411                        19                         0
+  bosplantsoen                  335                         6                         3
+  plus onbekend                 279                        51                        33
+  planten                       248                        25                        36
+  grasland overig               141                        16                         1
+  loofbos                        67                         1                         0
+  bodembedekkers                 61                        10                        18
+  bouwland                       23                         4                         0
+  struiken                       13                         2                         0
+  houtwal                        12                         0                         0
+  rietland                       12                         4                         0
+  fruitteelt                      8                         1                         0
+  gemengd bos                     6                         0                         1
+  braakliggend                    1                         0                         0
+  struikrozen                     1                         0                         1
+  griend en hakhout               1                         0                         0
+  hoogstam boomgaarden            1                         0                         0
+  laagstam boomgaarden            1                         0                         0
+
+  44 vlakken overgeslagen: minder dan 16 pixels.
+  5 vlakken overgeslagen: minder dan 80% van het vlak op de foto (randobjecten).

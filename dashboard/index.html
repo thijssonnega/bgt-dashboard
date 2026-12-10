@@ -89,6 +89,8 @@
   #tegelmelding[hidden] { display: none; }
   .leaflet-container { font: inherit; }
   details.over { margin-top: 18px; }
+  .ocvblok { margin: 10px 0; padding: 8px 10px; border: 1px dashed var(--line); border-radius: var(--radius); }
+  .ocvblok p.klein { margin: 4px 0 0; }
   details.over summary { cursor: pointer; font-weight: 600; }
   @media (max-width: 820px) {
     .app { display: flex; flex-direction: column; height: auto; }
@@ -141,6 +143,12 @@
   // meldingen_alle.geojson + meldingen_groen_verschil_2024_2026.geojson (voeg_samen.py --vervang-typen)
   const DATA_URL = 'meldingen_alle_v3.geojson';
   const VLAKKEN_URL = 'bgt_vlakken.geojson';
+  // OpenCV-groen per BGT-vlak (maak_opencv_laag.py). Optioneel: zonder dit bestand werkt alles, zonder OpenCV-laag.
+  const OCV_URL = 'opencv_vlakken.json';
+  const OCV_UITLEG = 'OpenCV is extra informatie (beta) en telt niet mee voor de meldingen.';
+  // Kleur per klasse van groenverandering (BrBG, kleurenblind-veilig: bruin = afname, blauwgroen = toename).
+  const OCV_KLEUR = { afname: '#a6611a', gelijk: '#d9d9d9', toename: '#018571', geen_waarde: '#ffffff' };
+  const OCV_LABEL = { afname: 'Afname', gelijk: 'Gelijk', toename: 'Toename', geen_waarde: 'Geen OpenCV-waarde' };
   // Kleur per soort groen in de BGT-vlakkenlaag (plus_fysiek_voorkomen).
   const KLASSE_KLEUR = {
     'bosplantsoen': '#276419', 'heesters': '#4dac26', 'gras- en kruidachtigen': '#b8e186',
@@ -203,18 +211,34 @@
   let data = null, meta = {}, typeInfo = {}, typeKleur = {};
   let alle = [];          // alle features, gesorteerd
   const perId = new Map();
-  const state = { types: new Set(), ernsten: new Set(), status: 'alle', zoek: '' };
+  // ookSignalen: ook signalen tonen die niet als melding tellen (regel B, zie voeg_samen.py). Standaard uit.
+  // alleenOcv: alleen signalen tonen waarvan opencv_oordeel "bevestigd" is (ronde 3, beta). Standaard uit.
+  // Ronde 6: het AHN-vinkje (ronde 5) is weggehaald; AHN is alleen informatie voor de beoordelaar.
+  const state = { types: new Set(), ernsten: new Set(), status: 'alle', zoek: '', ookSignalen: false, alleenOcv: false };
+  const AHN_UITLEG = 'AHN is informatie voor de beoordeling en telt niet mee voor de melding.';
+  // "2019-11-30 t/m 2022-03-25" -> "2019–2022"; onbekend blijft onbekend.
+  const ahnJaren = (periode) => {
+    const j = String(periode || '').match(/\d{4}/g);
+    return j && j.length ? (j[0] === j[j.length - 1] ? j[0] : `${j[0]}–${j[j.length - 1]}`) : 'onbekend';
+  };
+  // Een signaal telt als melding tenzij telt_als_melding expliciet false is (oudere bestanden hebben het veld niet).
+  const telt = (f) => f.properties.telt_als_melding !== false;
   let geselecteerd = null;
   let geoLaag = null, hl = null;
   const lagen = new Map();
   // Kaartlagen: alle BGT-vlakken (onder) en de meldingen (boven)
   let vlakkenData = null, vlakkenMeta = {}, vlakkenLaag = null;
-  const lagenState = { vlakken: true, meldingen: true, klassen: new Set() };
+  // OpenCV-kaartlaag: standaard uit
+  let ocvData = null, ocvLaag = null;
+  // opvullen: meldingsvlakken met kleur vullen (standaard uit, dan alleen omlijning zodat de luchtfoto zichtbaar blijft)
+  const lagenState = { vlakken: true, meldingen: true, klassen: new Set(), ocv: false, opvullen: false };
 
   // ---------- Kaart ----------
   const map = L.map('kaart', { zoomSnap: 0.25, zoomDelta: 0.5, maxZoom: 21 }).setView([52.0316, 5.0455], 15);
   // BGT-vlakken liggen onder de meldingen (overlayPane heeft zIndex 400)
   map.createPane('vlakkenPane').style.zIndex = 380;
+  // OpenCV-laag tussen de BGT-vlakken en de meldingen
+  map.createPane('ocvPane').style.zIndex = 390;
   const tegels = (url, opties) => L.tileLayer(url, Object.assign({ maxNativeZoom: 19, maxZoom: 21 }, opties));
   const achtergronden = {
     'Luchtfoto 2026 (PDOK)': tegels(PDOK_LUCHT.replace('{laag}', '2026_orthoHR'), { attribution: LUCHT_ATTR }),
@@ -242,25 +266,35 @@
   map.on('baselayerchange', (e) => { actieveAchtergrond = e.layer; geladen = 0; mislukt = 0; $('tegelmelding').hidden = true; });
 
   // ---------- Filters ----------
+  // Zoekveld: losse termen, gescheiden door komma's, puntkomma's of spaties (al in kleine letters).
+  const zoekTermen = (tekst) => tekst.split(/[\s,;]+/).filter(Boolean);
   const zichtbaar = (f, negeerStatus) => {
     const p = f.properties;
+    if (!state.ookSignalen && !telt(f)) return false;
+    if (state.alleenOcv && p.opencv_oordeel !== 'bevestigd') return false;
     if (!state.types.has(p.type) || !state.ernsten.has(p.ernst)) return false;
     if (!negeerStatus && state.status !== 'alle' && statusVan(p.id) !== state.status) return false;
     if (state.zoek) {
+      // Meerdere termen (gescheiden door komma's of spaties): tonen als minstens één term past (OF).
       const hooi = [p.id, p.lokaal_id, p.toelichting, (typeInfo[p.type] || {}).label].join(' ').toLowerCase();
-      if (!hooi.includes(state.zoek)) return false;
+      if (!zoekTermen(state.zoek).some((t) => hooi.includes(t))) return false;
     }
     return true;
   };
   const gefilterd = () => alle.filter((f) => zichtbaar(f));
 
   // ---------- Stijl ----------
+  // Zonder "Vlakken opvullen" is de vulling doorzichtig (fillOpacity 0). fill blijft aan, zodat
+  // het vlak binnen de omlijning klikbaar blijft.
+  const vulling = (o) => lagenState.opvullen ? o : 0;
   const stijl = (f) => {
     const p = f.properties, kleur = typeKleur[p.type] || '#888';
     const klaar = statusVan(p.id) !== 'onbeoordeeld';
+    // Signalen die niet als melding tellen (alleen zichtbaar met het vinkje): dun en gestippeld.
+    if (!telt(f)) return { color: kleur, weight: 1.5, opacity: 0.8, fill: true, fillColor: kleur, fillOpacity: vulling(0.08), dashArray: '2 4' };
     return {
       color: kleur, weight: p.ernst === 'hoog' ? 3 : 2, opacity: 1,
-      fillColor: kleur, fillOpacity: klaar ? 0.1 : 0.38,
+      fill: true, fillColor: kleur, fillOpacity: vulling(klaar ? 0.1 : 0.38),
       dashArray: (klaar || p.type === 'open_ruimte') ? '5 4' : null,
     };
   };
@@ -292,7 +326,55 @@
         el('dt', { text: 'fysiek_voorkomen' }), el('dd', { text: p.fysiek_voorkomen || '-' }),
         el('dt', { text: 'Bronhouder' }), el('dd', { text: p.bronhouder || '-' }),
         el('dt', { text: 'Registratiejaar' }), el('dd', { text: p.registratiejaar != null ? String(p.registratiejaar) : '-' }),
-        el('dt', { text: 'Oppervlakte' }), el('dd', { text: fmtM2(p.oppervlakte_m2) })));
+        el('dt', { text: 'Oppervlakte' }), el('dd', { text: fmtM2(p.oppervlakte_m2) })),
+      ocvData ? ocvInhoud(p.lokaal_id) : null);
+  }
+
+  // ---------- OpenCV-groen (beta) ----------
+  // Percentage; null blijft "geen OpenCV-waarde" (nooit 0, want dat zou "geen groen" betekenen).
+  const ocvPct = (v) => v == null ? 'geen OpenCV-waarde' : Math.round(v * 100) + '%';
+  const pct = (v) => v == null ? '-' : Math.round(v * 100) + '%';
+  const ocvVan = (lokaalId) => (ocvData && lokaalId && ocvData.vlakken[lokaalId]) || null;
+
+  // OpenCV-waarden van één BGT-vlak, met ExG en NDVI ter vergelijking
+  function ocvInhoud(lokaalId) {
+    const [oud, nieuw] = (ocvData && ocvData.metadata.jaren) || ['?', '?'];
+    const o = ocvVan(lokaalId);
+    const blok = el('div', { class: 'ocvblok' }, el('strong', { text: `Groen volgens OpenCV (beta), ${oud}–${nieuw}` }));
+    if (!o || (o.ocv_oud == null && o.ocv_nieuw == null)) {
+      blok.append(el('p', { class: 'klein', text: lokaalId ? 'Geen OpenCV-waarde voor dit vlak.' : 'Geen BGT-vlak, dus geen OpenCV-waarde.' }));
+    } else {
+      const v = o.ocv_verschil;
+      blok.append(el('dl', { class: 'kenmerken' },
+        el('dt', { text: `OpenCV-groen ${oud}` }), el('dd', { text: ocvPct(o.ocv_oud) }),
+        el('dt', { text: `OpenCV-groen ${nieuw}` }), el('dd', { text: ocvPct(o.ocv_nieuw) }),
+        el('dt', { text: 'Verandering' }), el('dd', { text: v == null ? 'geen OpenCV-waarde' : `${v >= 0 ? '+' : '−'}${Math.abs(Math.round(v * 100))} procentpunt (${OCV_LABEL[o.klasse].toLowerCase()})` }),
+        el('dt', { text: 'Ter vergelijking: ExG' }), el('dd', { text: `${pct(o.exg_oud)} → ${pct(o.exg_nieuw)}` }),
+        el('dt', { text: 'Ter vergelijking: NDVI' }), el('dd', { text: `${pct(o.ndvi_oud)} → ${pct(o.ndvi_nieuw)}` }),
+        o.schaduw_weggelaten != null ? [el('dt', { text: 'Als schaduw weggelaten' }), el('dd', { text: pct(o.schaduw_weggelaten) + ' van het vlak' })] : null));
+    }
+    blok.append(el('p', { class: 'klein', text: OCV_UITLEG }));
+    return blok;
+  }
+
+  // Kaartlaag "Groen volgens OpenCV": BGT-vlakken gekleurd op groenverandering
+  function tekenOcv() {
+    if (ocvLaag) { map.removeLayer(ocvLaag); ocvLaag = null; }
+    if (!ocvData || !vlakkenData || !lagenState.ocv) return;
+    ocvLaag = L.geoJSON(vlakkenData, {
+      pane: 'ocvPane',
+      style: (f) => {
+        const o = ocvVan(f.properties.lokaal_id), k = o ? o.klasse : 'geen_waarde';
+        return k === 'geen_waarde'
+          ? { color: '#777777', weight: 1, opacity: 0.9, fill: false, dashArray: '3 3' }
+          : { color: OCV_KLEUR[k], weight: 1.5, opacity: 1, fillColor: OCV_KLEUR[k], fillOpacity: 0.65 };
+      },
+      onEachFeature: (f, laag) => {
+        const o = ocvVan(f.properties.lokaal_id);
+        laag.bindTooltip(`OpenCV: ${o ? OCV_LABEL[o.klasse] : OCV_LABEL.geen_waarde}`, { sticky: true });
+        laag.bindPopup(() => popupInhoud(f.properties), { maxWidth: 340 });
+      },
+    }).addTo(map);
   }
 
   // Alle BGT-vlakken van het testgebied, gekleurd per soort groen
@@ -329,7 +411,8 @@
     const paneel = $('paneel-lijst');
     paneel.replaceChildren();
     const MAX = 1000;
-    paneel.append(el('p', { class: 'klein', text: `${feats.length} van ${alle.length} meldingen zichtbaar.` }));
+    const nMeld = feats.filter(telt).length;
+    paneel.append(el('p', { class: 'klein', text: `${nMeld} meldingen zichtbaar` + (feats.length > nMeld ? ` en ${feats.length - nMeld} signalen die niet als melding tellen.` : '.') }));
     if (!feats.length) { paneel.append(el('p', { text: 'Geen meldingen voor deze filters.' })); return; }
     const ul = el('ul', { class: 'lijst' });
     feats.slice(0, MAX).forEach((f) => {
@@ -338,7 +421,7 @@
         el('span', { class: 'swatch', style: `border-color:${typeKleur[p.type]};background:${typeKleur[p.type]}66` }),
         el('div', {},
           el('div', { class: 'titel', text: `${p.id} · ${(typeInfo[p.type] || {}).label || p.type}` }),
-          el('div', { class: 'sub', text: [p.lokaal_id, p.oppervlakte_m2 != null ? fmtM2(p.oppervlakte_m2) : null].filter(Boolean).join(' · ') || p.toelichting })),
+          el('div', { class: 'sub', text: [telt(f) ? null : 'signaal, geen melding', p.lokaal_id, p.oppervlakte_m2 != null ? fmtM2(p.oppervlakte_m2) : null].filter(Boolean).join(' · ') || p.toelichting })),
         st === 'onbeoordeeld' ? el('span') : el('span', { class: 'badge ' + st, text: STATUS_GLYPH[st] + ' ' + STATUS_TEKST[st] }));
       const open = () => kies(p.id, { zoom: true });
       li.addEventListener('click', open);
@@ -374,19 +457,57 @@
       });
       const aanM = el('input', { type: 'checkbox', id: 'l-meldingen', checked: lagenState.meldingen });
       aanM.addEventListener('change', () => { lagenState.meldingen = aanM.checked; herteken(); });
-      paneel.append(el('label', { class: 'rij zonder' }, aanM, el('span', { text: 'Meldingen' }), el('span', { class: 'aantal', text: String(alle.length) })));
+      paneel.append(el('label', { class: 'rij zonder' }, aanM, el('span', { text: 'Meldingen' }), el('span', { class: 'aantal', text: String(alle.filter(telt).length) })));
+      const aanV = el('input', { type: 'checkbox', id: 'l-opvullen', checked: lagenState.opvullen });
+      aanV.addEventListener('change', () => { lagenState.opvullen = aanV.checked; if (geoLaag) geoLaag.setStyle(stijl); });
+      paneel.append(el('label', { class: 'rij zonder', title: 'Meldingen en signalen met kleur vullen. Uit: alleen de omlijning, zodat de luchtfoto zichtbaar blijft.' },
+        aanV, el('span', { text: 'Vlakken opvullen' }), el('span')));
+
+      // Kaartlaag "Groen volgens OpenCV" (standaard uit) met legenda
+      if (ocvData) {
+        const [oud, nieuw] = ocvData.metadata.jaren;
+        const aanO = el('input', { type: 'checkbox', id: 'l-ocv', checked: lagenState.ocv });
+        aanO.addEventListener('change', () => { lagenState.ocv = aanO.checked; tekenOcv(); });
+        paneel.append(el('label', { class: 'rij zonder', title: OCV_UITLEG },
+          aanO, el('span', { text: `Groen volgens OpenCV (beta), ${oud}–${nieuw}` }), el('span')));
+        const per = ocvData.metadata.aantal_per_klasse || {};
+        ['afname', 'gelijk', 'toename', 'geen_waarde'].forEach((k) => {
+          paneel.append(el('div', { class: 'rij sub zonder', style: 'cursor:default' },
+            el('span', { class: 'swatch', style: k === 'geen_waarde' ? 'border-color:#777;border-style:dashed;background:transparent' : `border-color:${OCV_KLEUR[k]};background:${OCV_KLEUR[k]}` }),
+            el('span', { text: OCV_LABEL[k] + (k === 'geen_waarde' ? '' : k === 'gelijk' ? ` (minder dan ${Math.round(ocvData.metadata.kaart_verandering * 100)} procentpunt verschil)` : ` (≥ ${Math.round(ocvData.metadata.kaart_verandering * 100)} procentpunt)`) }),
+            el('span', { class: 'aantal', text: per[k] != null ? String(per[k]) : '' })));
+        });
+        paneel.append(el('p', { class: 'klein', text: OCV_UITLEG }));
+      } else {
+        paneel.append(el('p', { class: 'klein', text: `Groen volgens OpenCV: geen data (${OCV_URL} ontbreekt; bouw met bouw_dashboard.py).` }));
+      }
     }
 
     paneel.append(el('h2', { text: 'Soort melding' }));
+    // Vinkje voor signalen die niet als melding tellen (standaard uit)
+    const ookS = el('input', { type: 'checkbox', id: 'f-ook-signalen', checked: state.ookSignalen });
+    ookS.addEventListener('change', () => { state.ookSignalen = ookS.checked; herteken(); });
+    paneel.append(el('label', { class: 'rij zonder', title: 'Signalen die de meldingsdrempels of de minimale score per vlak niet halen. Ze blijven te beoordelen.' },
+      ookS, el('span', { text: 'Ook signalen tonen die niet als melding tellen' }), el('span')));
+    // Vinkje "Alleen meldingen die OpenCV bevestigt" (alleen als de data opencv_oordeel heeft)
+    if (alle.some((f) => f.properties.opencv_oordeel != null)) {
+      const alleenO = el('input', { type: 'checkbox', id: 'f-alleen-ocv', checked: state.alleenOcv });
+      alleenO.addEventListener('change', () => { state.alleenOcv = alleenO.checked; herteken(); });
+      const nBev = alle.filter((f) => telt(f) && f.properties.opencv_oordeel === 'bevestigd').length;
+      paneel.append(el('label', { class: 'rij zonder', title: OCV_UITLEG },
+        alleenO, el('span', { text: 'Alleen meldingen die OpenCV bevestigt (beta)' }), el('span', { class: 'aantal', text: String(nBev) })));
+    }
+    paneel.append(el('p', { class: 'klein', text: 'Per soort: meldingen (signalen).' }));
     Object.keys(typeInfo).forEach((t) => {
       const n = aantalType(t), info = typeInfo[t];
+      const nMeld = alle.filter((f) => f.properties.type === t && telt(f)).length;
       const cb = el('input', { type: 'checkbox', id: 'f-t-' + t, checked: state.types.has(t) });
       cb.addEventListener('change', () => { cb.checked ? state.types.add(t) : state.types.delete(t); herteken(); });
-      paneel.append(el('label', { class: 'rij' + (n === 0 ? ' nul' : ''), title: info.uitleg || '' },
+      paneel.append(el('label', { class: 'rij' + (nMeld === 0 ? ' nul' : ''), title: info.uitleg || '' },
         cb,
         el('span', { class: 'swatch', style: `border-color:${typeKleur[t]};background:${typeKleur[t]}66` }),
         el('span', { text: info.label }),
-        el('span', { class: 'aantal', text: String(n) })));
+        el('span', { class: 'aantal', text: `${nMeld} (${n})` })));
     });
 
     paneel.append(el('h2', { text: 'Ernst' }));
@@ -406,7 +527,7 @@
     paneel.append(sel);
 
     paneel.append(el('h2', { text: 'Zoeken' }));
-    const zoek = el('input', { type: 'search', id: 'f-zoek', placeholder: 'ID, lokaal_id of tekst', value: state.zoek });
+    const zoek = el('input', { type: 'search', id: 'f-zoek', placeholder: 'ID, lokaal_id of tekst; meerdere met komma', title: "Meerdere termen, gescheiden door komma's of spaties: toont alles wat op minstens één term past", value: state.zoek });
     zoek.addEventListener('input', () => { state.zoek = zoek.value.trim().toLowerCase(); herteken({ filtersBehouden: true }); });
     paneel.append(zoek);
 
@@ -421,9 +542,11 @@
 
     const over = el('details', { class: 'over' }, el('summary', { text: 'Over deze meldingen' }));
     const d = meta.drempels || {};
+    const sc = meta.score;
     over.append(
       el('p', { class: 'klein', text: meta.let_op || '' }),
       el('p', { class: 'klein', text: `Drempels: klein vlak < ${d.klein_vlak_m2} m², overlap > ${d.overlap_m2} m².` }),
+      sc ? el('p', { class: 'klein', text: `${sc.uitleg} Gewichten: ${Object.entries(sc.gewichten).map(([k, v]) => k + ' ' + v).join(', ')}; minimale score ${sc.minimum}; info telt ${sc.info_telt_mee ? 'wel' : 'niet'} mee. Strengere drempels voor een melding: ${Object.entries(sc.drempels_melding || {}).map(([k, v]) => k + ' ' + v).join(', ')}.` }) : null,
       el('p', { class: 'klein', text: 'Beoordelingen worden alleen in deze browser bewaard. Exporteer ze (onderaan) om ze te delen of als testset te gebruiken. Houd voorbeelden voor het kiezen van drempels gescheiden van locaties voor de eindtoets.' }));
     paneel.append(over);
     if (actief && $(actief)) $(actief).focus();
@@ -432,7 +555,7 @@
   function werkVoortgangBij(feats) {
     const beoordeeld = alle.filter((f) => statusVan(f.properties.id) !== 'onbeoordeeld').length;
     const tekst = $('voortgangtekst'), balk = $('voortgangbalk');
-    if (tekst) tekst.textContent = `${feats.length} van ${alle.length} meldingen zichtbaar. ${beoordeeld} van ${alle.length} beoordeeld.`;
+    if (tekst) tekst.textContent = `${feats.length} van ${alle.length} signalen zichtbaar (${alle.filter(telt).length} tellen als melding). ${beoordeeld} van ${alle.length} beoordeeld.`;
     if (balk) balk.style.width = (alle.length ? (100 * beoordeeld / alle.length) : 0) + '%';
   }
 
@@ -440,7 +563,7 @@
   // (nodig tijdens typen in het zoekveld, anders raakt de cursor kwijt).
   function herteken(opties) {
     const feats = gefilterd();
-    if (opties && opties.vlakken) tekenVlakken();
+    if (opties && opties.vlakken) { tekenVlakken(); tekenOcv(); }
     tekenKaart(feats);
     tekenLijst(feats);
     if (opties && opties.filtersBehouden) werkVoortgangBij(feats); else tekenFilters(feats);
@@ -452,8 +575,11 @@
     state.ernsten = new Set(alle.map((f) => f.properties.ernst));
     state.status = 'alle';
     state.zoek = '';
+    state.ookSignalen = false;
+    state.alleenOcv = false;
     lagenState.vlakken = true;
     lagenState.meldingen = true;
+    lagenState.ocv = false;
     lagenState.klassen = new Set(vlakkenMeta.klassen || []);
   }
 
@@ -518,6 +644,51 @@
       el('div', {}, el('strong', { text: info.label }), ' ', el('span', { class: 'badge ' + p.ernst, text: p.ernst })),
       el('p', { class: 'klein', text: info.uitleg || '' }),
       el('dl', { class: 'kenmerken' },
+        // Regel B: telt dit signaal als melding, waarom, en de score van het vlak
+        p.telt_als_melding != null ? [
+          el('dt', { text: 'Telt als melding' }), el('dd', {}, el('strong', { text: p.telt_als_melding ? 'Ja' : 'Nee, alleen signaal' })),
+          el('dt', { text: 'Waarom' }), el('dd', { text: p.reden_melding || '-' }),
+          el('dt', { text: 'Score van het vlak' }), el('dd', { text: p.score_vlak != null ? String(p.score_vlak) + (meta.score ? ` (minimaal ${meta.score.minimum})` : '') : '-' }),
+        ] : null,
+        // Ronde 3: ziet OpenCV hetzelfde als ExG en NDVI? (beta, telt niet mee)
+        p.opencv_oordeel != null ? [
+          el('dt', { text: 'OpenCV-oordeel (beta)' }),
+          el('dd', {}, el('strong', { text: p.opencv_oordeel }), p.opencv_reden ? el('div', { class: 'klein', text: p.opencv_reden }) : null,
+            p.opencv_oordeel !== 'n.v.t.' ? el('div', { class: 'klein', text: OCV_UITLEG }) : null),
+        ] : null,
+        // Ronde 9: infraroodcheck. Mediaan NDVI boven NDVI_MEDIAAN_MAX = begroeid (geen melding),
+        // behalve als meer dan SCHADUW_MAX_AANDEEL van het vlak in de schaduw ligt.
+        p.type === 'mogelijk_verhard' && (p.ndvi_mediaan != null || p.schaduw_aandeel != null) ? [
+          el('dt', { text: `Infrarood (${p.ndvi_jaar || 2026})` }),
+          el('dd', {},
+            el('strong', { text: `Mediaan NDVI ${p.ndvi_mediaan == null ? 'geen waarde' : p.ndvi_mediaan.toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` }),
+            ` · schaduw ${p.schaduw_aandeel == null ? 'geen waarde' : Math.round(p.schaduw_aandeel * 100) + '% van het vlak'}`,
+            el('div', { class: 'klein', text: ({
+              'begroeid': 'Begroeid volgens infrarood: telt niet als melding.',
+              'schaduw': 'Schaduw, NDVI onbetrouwbaar: de infraroodcheck geldt niet, de melding blijft staan.',
+              'niet begroeid': 'Niet begroeid volgens infrarood.',
+            })[p.infraroodcheck] || '' }),
+            meta.infraroodcheck ? el('div', { class: 'klein', text:
+              `Begroeid als de mediaan NDVI boven ${meta.infraroodcheck.ndvi_mediaan_max.toLocaleString('nl-NL', { minimumFractionDigits: 2 })} ligt; ` +
+              `geldt niet bij meer dan ${Math.round(meta.infraroodcheck.schaduw_max_aandeel * 100)}% schaduw.` }) : null),
+        ] : null,
+        // Ronde 6: AHN is informatie voor de beoordelaar (geen filter), alleen bij mogelijk verhard of kaal.
+        p.type === 'mogelijk_verhard' && p.ahn_oordeel != null ? [
+          el('dt', { text: 'AHN (informatie)' }),
+          el('dd', {},
+            el('strong', { text: p.ahn_oordeel === 'geen data' ? 'geen AHN-gegevens' : p.ahn_oordeel }),
+            p.ahn_oordeel === 'geen data' ? null : el('div', { class: 'klein', text:
+              `Aandeel pixels 0,5–15 m: ${p.ahn_aandeel_begroeiing == null ? 'geen AHN-gegevens' : Math.round(p.ahn_aandeel_begroeiing * 100) + '%'}` +
+              ` · mediaanhoogte: ${p.ahn_mediaan_hoogte_m == null ? 'geen AHN-gegevens' : p.ahn_mediaan_hoogte_m.toLocaleString('nl-NL') + ' m'}` +
+              (p.ahn_dekking != null ? ` · ${Math.round(p.ahn_dekking * 100)}% van het vlak met AHN-meting` : '') }),
+            el('div', { class: 'klein', text: `AHN-versie: ${p.ahn_versie || 'onbekend'}, ingewonnen ${p.ahn_inwinperiode || 'onbekend'}.` }),
+            el('div', { class: 'klein', text: `${AHN_UITLEG} Let op: de AHN is van ${ahnJaren(p.ahn_inwinperiode)}, de luchtfoto van ${p.luchtfoto_jaar || 'onbekend'}.` })),
+        ] : null,
+        // Ronde 4, alleen informatie: was het vlak in het eerdere jaar nog groen (ExG én NDVI)?
+        p.eerder_groen != null ? [
+          el('dt', { text: `Eerder groen (${p.eerder_groen_jaar})` }),
+          el('dd', {}, el('strong', { text: p.eerder_groen }), p.eerder_groen_reden ? el('div', { class: 'klein', text: p.eerder_groen_reden }) : null),
+        ] : null,
         el('dt', { text: 'Toelichting' }), el('dd', { text: p.toelichting || '-' }),
         el('dt', { text: 'lokaal_id' }), el('dd', { text: p.lokaal_id || '-' }),
         el('dt', { text: 'Bronhouder' }), el('dd', { text: p.bronhouder || '-' }),
@@ -525,6 +696,9 @@
         el('dt', { text: 'plus_fysiek_voorkomen' }), el('dd', { text: p.plus_fysiek_voorkomen || '-' }),
         el('dt', { text: 'Registratiejaar' }), el('dd', { text: p.registratiejaar != null ? String(p.registratiejaar) : '-' }),
         el('dt', { text: 'Oppervlakte' }), el('dd', { text: fmtM2(p.oppervlakte_m2) })));
+
+    // OpenCV-groen van het vlak van dit signaal (extra informatie, telt niet mee)
+    if (ocvData) paneel.append(ocvInhoud(p.lokaal_id));
 
     paneel.append(el('h2', { text: 'Jouw beoordeling' }));
     const knoppen = el('div', { class: 'statusknoppen', role: 'group', 'aria-label': 'Beoordeling' });
@@ -614,8 +788,9 @@
   });
 
   // ---------- Opstarten ----------
-  function start(json, vlakken) {
+  function start(json, vlakken, ocv) {
     data = json; meta = json.metadata || {};
+    ocvData = ocv && ocv.vlakken && ocv.metadata ? ocv : null;
     // BGT-vlakken zijn optioneel: zonder bgt_vlakken.geojson werkt het dashboard met alleen meldingen
     vlakkenData = vlakken && Array.isArray(vlakken.features) ? vlakken : null;
     vlakkenMeta = vlakkenData ? (vlakkenData.metadata || {}) : {};
@@ -639,7 +814,7 @@
     resetFilters();
 
     const gen = meta.gegenereerd_utc ? new Date(meta.gegenereerd_utc).toLocaleString('nl-NL') : '';
-    $('bronregel').textContent = `${alle.length} meldingen uit ${meta.aantal_objecten != null ? meta.aantal_objecten : '?'} objecten (${meta.bronbestand || 'onbekende bron'})${gen ? ', gegenereerd ' + gen : ''}`;
+    $('bronregel').textContent = `${alle.filter(telt).length} meldingen (${alle.length} signalen) uit ${meta.aantal_objecten != null ? meta.aantal_objecten : '?'} objecten (${meta.bronbestand || 'onbekende bron'})${gen ? ', gegenereerd ' + gen : ''}`;
     $('letop').textContent = meta.let_op || 'Een melding is een signaal en geen vastgestelde fout.';
     herteken({ zoom: true, vlakken: true });
     tekenDetail();
@@ -647,7 +822,7 @@
   }
 
   const haal = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
-  Promise.all([haal(DATA_URL), haal(VLAKKEN_URL).catch(() => null)]).then(([m, v]) => start(m, v)).catch((err) => {
+  Promise.all([haal(DATA_URL), haal(VLAKKEN_URL).catch(() => null), haal(OCV_URL).catch(() => null)]).then(([m, v, o]) => start(m, v, o)).catch((err) => {
     $('bronregel').textContent = 'De meldingen konden niet worden geladen.';
     $('paneel-filters').replaceChildren(
       el('p', { text: `${DATA_URL} kon niet worden gelezen (${err.message}).` }),

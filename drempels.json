@@ -1,0 +1,133 @@
+{
+  "_toelichting": "Alle drempels van het project op één plek. Twee zeven: 'signaal' (ruim) bepaalt wat er in de meldingsbestanden komt en daarmee de meldings-ID's; 'melding' (streng) bepaalt welke signalen als melding meetellen. Pas alleen 'melding' aan als je meer of minder meldingen wilt; 'signaal' aanpassen verandert de ID's. 'score' bepaalt hoe signalen per BGT-vlak worden opgeteld. Per keer overschrijven kan met --drempel NAAM=WAARDE (bijv. --drempel KLEIN_M2=3 of --drempel score.minimum=3). Een naam zonder punt gaat naar 'melding' als hij daar staat, anders naar 'signaal'.",
+  "_toelichting_opencv": "Instellingen voor groensignaal.py. Alleen gebruikt bij --vergelijk samen met --opencv. Het schaduwfilter komt uit dmg2_vlekken.py: pixels die in een van beide jaren donker zijn (V onder schaduw_v) tellen niet mee voor het OpenCV-groen. ExG, NDVI en de meldingen veranderen hier niet door.",
+  "signaal": {
+    "KLEIN_M2": {
+      "waarde": 5.0,
+      "onderbouwing": "Verkennende onderzoeksdrempel uit het Data Quality Rapport (controleer_bgt.py). Kleine vlakken zijn gevoeliger voor schaduw, randpixels en kleine verschuivingen op de luchtfoto. Geen BGT-norm."
+    },
+    "OVERLAP_M2": {
+      "waarde": 0.01,
+      "onderbouwing": "10 x 10 cm. Kleinere overlap komt door afronding van coördinaten en zegt niets. Uit het Data Quality Rapport (controleer_ruimtelijk.py)."
+    },
+    "EXG_DREMPEL": {
+      "waarde": 0.07,
+      "onderbouwing": "Pixel telt als groen in RGB boven deze ExG. Otsu-drempel over alle pixels van het testgebied (0,071), afgerond. Mediaan ExG is 0,14 binnen de BGT-vlakken en 0,01 erbuiten."
+    },
+    "NDVI_DREMPEL": {
+      "waarde": 0.25,
+      "onderbouwing": "Pixel telt als groen in infrarood boven deze NDVI. Otsu-drempel (0,261), afgerond. Mediaan NDVI is 0,44 binnen de vlakken en 0,15 erbuiten."
+    },
+    "LAAG_AANDEEL": {
+      "waarde": 0.2,
+      "onderbouwing": "Minder dan dit aandeel groene pixels = laag groensignaal. Gevoeligheidstest: 0,1 / 0,2 / 0,3 gaf 26 / 38 / 51 keer mogelijk_verhard; 0,2 ligt in het midden. Typische groenvlakken halen 0,65 tot 0,9."
+    },
+    "HOOG_AANDEEL": {
+      "waarde": 0.5,
+      "onderbouwing": "Meer dan dit aandeel groene pixels = duidelijk groen volgens één index. Ligt ruim onder de 0,65-0,9 van gewone groenvlakken."
+    },
+    "MIN_PIXELS": {
+      "waarde": 16,
+      "onderbouwing": "16 pixels van 0,25 m = 1 m2. Minder pixels is te weinig om iets over het groen te zeggen."
+    },
+    "MIN_DEKKING": {
+      "waarde": 0.8,
+      "onderbouwing": "Randobjecten lopen buiten het fotogebied door. Onder 80% van het vlak op de foto geen oordeel (60 vlakken)."
+    },
+    "VERANDERING_DREMPEL": {
+      "waarde": 0.4,
+      "onderbouwing": "Afwijking van het verwachte aandeel groen bij het vergelijken van twee jaren. De robuuste spreiding (1,4826 x MAD) van de afwijking is 0,33 (ExG) en 0,28 (NDVI); 0,40 ligt boven één spreiding van beide."
+    },
+    "MIN_KLASSE": {
+      "waarde": 10,
+      "onderbouwing": "Soorten groen met minder bruikbare vlakken krijgen bij het vergelijken van jaren de mediane verandering van alle vlakken, omdat een mediaan over minder dan 10 vlakken niet betrouwbaar is."
+    }
+  },
+  "melding": {
+    "KLEIN_M2": {
+      "waarde": 2,
+      "onderbouwing": "Vastgesteld in ronde 1 (26-11-2026), na feedback van de gemeente dat er te snel een melding kwam. 2 m2 is 32 pixels van 0,25 m. Op de werkset halen 2 van de 67 klein-vlak-signalen deze drempel. Waarom precies 2 m2: navragen bij het team."
+    },
+    "OVERLAP_M2": {
+      "waarde": 0.01,
+      "onderbouwing": "Gelijk aan het signaal. Elke overlap boven afrondingsniveau is een echte topologiefout."
+    },
+    "LAAG_AANDEEL": {
+      "waarde": 0.1,
+      "onderbouwing": "Vastgesteld in ronde 1. Alleen vlakken waar in RGB én infrarood vrijwel geen groen te zien is (minder dan 10% groene pixels) tellen als mogelijk verhard. 0,10 was ook de laagste waarde in de oorspronkelijke gevoeligheidstest (0,1 / 0,2 / 0,3). Op de werkset halen 11 van de 36 mogelijk-verhard-signalen deze drempel (samen met MIN_PIXELS 64)."
+    },
+    "HOOG_AANDEEL": {
+      "waarde": 0.5,
+      "onderbouwing": "Gelijk aan het signaal: duidelijk groen volgens één index."
+    },
+    "MIN_PIXELS": {
+      "waarde": 64,
+      "onderbouwing": "Vastgesteld in ronde 1. 64 pixels van 0,25 m = 4 m2. Bij kleine vlakken is een groter deel van de pixels randpixel (dak, stoep), zie README 'Let op: foto en BGT'. Waarom precies 64: navragen bij het team."
+    },
+    "MIN_DEKKING": {
+      "waarde": 0.8,
+      "onderbouwing": "Gelijk aan het signaal."
+    },
+    "VERANDERING_DREMPEL": {
+      "waarde": 0.4,
+      "onderbouwing": "Gelijk aan het signaal. Oorspronkelijk (ronde 1) niet verhoogd naar 0,50, omdat dan X-0001 (doolhofhaag gesnoeid) en X-0008 (terrein heringericht) wegvielen. Die onderbouwing geldt sinds ronde 4 niet meer: X-0001 is nagekeken en is geen BGT-mutatie (het vlak is nog steeds groen), en groen afgenomen telt sinds ronde 4 niet meer als melding (ernst info). De waarde 0,40 is niet aangepast en bepaalt alleen nog welke signalen groen afgenomen/toegenomen er zijn. X-0001 en X-0008 blijven buiten de eindtoets."
+    },
+    "NDVI_MEDIAAN_MAX": {
+      "waarde": 0.1,
+      "onderbouwing": "Ronde 9 (10-12-2026). Een signaal 'mogelijk verhard of kaal' telt niet als melding als de mediaan NDVI 2026 van het vlak boven deze waarde ligt (reden: 'begroeid volgens infrarood'). Definitie van de opdrachtgever: een vlak is begroeid als het rood terugkomt op infrarood, ongeacht hoe het er op de kleurenfoto uitziet (droog gras, struiken, bomen zonder volledig blad). Getest op 50 beoordeelde meldingen (11 testgebied, 07-12; 39 steekproef gemeente, 10-12): van 54,3% naar 32,1% onterecht; 16 van 25 onterechte en 2 van 21 terechte (G-0433, G-0664) vallen weg. 0,10 is een van de vooraf gekozen waarden (0,10 / 0,12 / 0,15), niet gezocht op de uitkomst. Zie docs/proef_ndvi_meerjaren.md. De signaal-drempels en de ID's veranderen niet."
+    },
+    "SCHADUW_MAX_AANDEEL": {
+      "waarde": 0.5,
+      "onderbouwing": "Ronde 9 (10-12-2026). Uitzondering op NDVI_MEDIAAN_MAX: ligt meer dan dit deel van de pixels van het vlak in de schaduw, dan geldt de infraroodcheck niet (NDVI is in schaduw onbetrouwbaar) en blijft de melding staan met 'schaduw, NDVI onbetrouwbaar'. Schaduw volgens het bestaande schaduwfilter (opencv.schaduw_v: helderheid V < 60 op de kleurenfoto 2026). Besluit opdrachtgever. Getoetst op de 50 beoordeelde meldingen: geen enkel vlak heeft meer dan 50% schaduw, dus de uitzondering verandert daar niets (0 onterechte erbij, 0 terechte terug); daarom ingevoerd volgens de afspraak 'minstens zo goed'."
+    }
+  },
+  "mogelijk_verhard": {
+    "bgt_groen_klassen": {
+      "waarde": ["groenvoorziening", "grasland agrarisch", "grasland overig", "loofbos", "gemengd bos", "naaldbos", "heide", "struiken", "houtwal", "moeras", "rietland", "kwelder", "fruitteelt", "boomteelt"],
+      "onderbouwing": "Ronde 4: 'mogelijk verhard of kaal' telt alleen als melding als het vlak in de BGT groen is: een begroeid terreindeel met status 'bestaand' en een fysiek_voorkomen uit deze lijst (BGT-catalogus 1.2, par. 9.8). Niet als groen geteld: 'bouwland' (mag kaal zijn na ploegen of oogst) en 'duin' (vaak kaal zand). Op de werkset zijn alle 824 vlakken groen (groenvoorziening 808, grasland agrarisch 15, grasland overig 1). Geen drempel, maar een klassenlijst."
+    },
+    "eerder_jaar": {
+      "waarde": 2024,
+      "onderbouwing": "Alleen informatie (veld eerder_groen): was het vlak in dit jaar nog groen volgens ExG én NDVI? 2024 is hetzelfde vergelijkingsjaar als de X-signalen in het dashboard; 2025 is bladloos opgenomen. Telt niet mee voor de melding."
+    }
+  },
+  "ahn_proef": {
+    "_toelichting": "PROEF (ronde 5, 30-11-2026); sinds ronde 6 (30-11-2026) proef, niet in gebruik als filter: AHN is alleen informatie voor de beoordelaar, omdat de proef als filter 2 terechte en maar 1 foute melding wegfilterde. Alleen informatie bij signalen 'mogelijk verhard of kaal' (veld ahn_oordeel): staat er volgens AHN iets met hoogte (struiken, bomen) op het vlak? Telt NIET mee voor telt_als_melding. Bron: AHN4 (PDOK, ingewonnen 2019-11-30 t/m 2022-03-25, bladloos seizoen), nDSM = DSM - DTM.",
+    "AHN_MIN_HOOGTE": {
+      "waarde": 0.5,
+      "status": "proef, niet in gebruik als filter",
+      "onderbouwing": "PROEF. Een pixel telt als begroeiing als de nDSM minstens 0,5 m is: lager is gras, kruiden of meetruis van AHN (enkele cm tot dm). Vastgesteld in de opdracht van ronde 5; nog niet getoetst."
+    },
+    "AHN_MAX_HOOGTE": {
+      "waarde": 15,
+      "status": "proef, niet in gebruik als filter",
+      "onderbouwing": "PROEF. Boven 15 m is het meestal geen struik of heester maar een boomkruin, gebouw of meetfout. Vastgesteld in de opdracht van ronde 5; nog niet getoetst."
+    },
+    "AHN_MIN_AANDEEL": {
+      "waarde": 0.3,
+      "status": "proef, niet in gebruik als filter",
+      "onderbouwing": "PROEF, beginwaarde. 'begroeiing aanwezig' als minstens dit aandeel van de geldige pixels in het vlak tussen AHN_MIN_HOOGTE en AHN_MAX_HOOGTE ligt. 0,30 is de afgesproken beginwaarde (ronde 5); ter vergelijking is ook 0,20 en 0,50 bekeken (README). Niet aangepast aan de uitkomst."
+    }
+  },
+  "score": {
+    "gewichten": {
+      "waarde": {"hoog": 3, "midden": 2, "laag": 1, "info": 0},
+      "onderbouwing": "Regel B (ronde 1). Elk signaal dat de meldingsdrempels haalt, telt met dit gewicht mee voor de score van zijn BGT-vlak."
+    },
+    "minimum": {
+      "waarde": 2,
+      "onderbouwing": "Een signaal telt als melding vanaf deze score op zijn vlak: één signaal met ernst hoog of midden, of twee met ernst laag op hetzelfde vlak. Eén laag signaal alleen is niet genoeg."
+    },
+    "info_telt_mee": {
+      "waarde": false,
+      "onderbouwing": "Signalen met ernst info (randobject, open ruimte, groensignaal tegenstrijdig, groen toegenomen) tellen standaard niet als melding, maar blijven als signaal te beoordelen. Aanzetten met --info-telt-mee."
+    }
+  },
+  "_toelichting_opencv_kaart": "kaart_verandering: alleen voor de kleur van de kaartlaag 'Groen volgens OpenCV' in het dashboard. Een vlak heet 'afname' of 'toename' als het aandeel OpenCV-groen tussen de twee jaren minstens zoveel (als fractie, 0,10 = 10 procentpunt) daalt of stijgt, anders 'gelijk'. Weergavekeuze, geen meldingsdrempel; waarom precies 0,10: navragen. kaart_jaren: het jaarpaar dat het dashboard toont (gelijk aan de X-meldingen 2024-2026).",
+  "opencv": {
+    "schaduwfilter": true,
+    "schaduw_v": 60,
+    "kaart_verandering": 0.1,
+    "kaart_jaren": [2024, 2026]
+  }
+}
