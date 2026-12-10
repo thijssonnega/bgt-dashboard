@@ -1010,8 +1010,9 @@ AHN_GEEN = 1e30      # AHN gebruikt 3,4e38 voor "geen meting"
 
 # Leest DSM en DTM en maakt de nDSM. Geeft None als de AHN-bestanden ontbreken;
 # dan krijgen de signalen ahn_oordeel "geen data".
-def laad_ahn(map_data):
-    map_ahn = Path(map_data) / 'ahn'
+# map_ahn (AHN6-proef): andere AHN-map, bijv. data/ahn6; standaard <data>/ahn.
+def laad_ahn(map_data, map_ahn=None):
+    map_ahn = Path(map_ahn) if map_ahn else Path(map_data) / 'ahn'
     info_pad = map_ahn / 'ahn_info.json'
     # Ronde 6: ahn_info.json zegt welke AHN-versie actief is (download_ahn.py --ahn-versie).
     bestanden = (json.loads(info_pad.read_text(encoding='utf-8')).get('bestanden') if info_pad.exists() else None) \
@@ -1084,9 +1085,10 @@ def ahn_meting(f, ahn):
     mediaan = float(np.median(h))
     dekking = h.size * 0.25 / g.area if g.area > 0 else 0.0
     oordeel = 'begroeiing aanwezig' if aandeel >= min_aandeel else 'geen begroeiing'
+    versie = ahn.get('info', {}).get('ahn_versie', 'AHN4')
     return {'ahn_oordeel': oordeel, 'ahn_aandeel_begroeiing': round(aandeel, 4),
             'ahn_mediaan_hoogte_m': round(mediaan, 2), 'ahn_dekking': round(min(dekking, 1.0), 4),
-            'ahn_reden': (f'AHN4 nDSM: {aandeel:.0%} van {h.size} geldige pixels tussen {laag:g} en {hoog:g} m, '
+            'ahn_reden': (f'{versie} nDSM: {aandeel:.0%} van {h.size} geldige pixels tussen {laag:g} en {hoog:g} m, '
                           f'mediaanhoogte {mediaan:.2f} m. "begroeiing aanwezig" vanaf {min_aandeel:.0%} '
                           '(AHN_MIN_AANDEEL, proef). Informatie voor de beoordeling; geen filter (ronde 6).')}
 
@@ -1428,6 +1430,9 @@ def main():
                         help='GeoJSON met de gemeentegrens (meetronde gemeente): raster over de gemeente, '
                              'opgeslagen als tegels met .vrt. Standaard het testgebied.')
     parser.add_argument('--zonder-cir', action='store_true', help='alleen RGB gebruiken')
+    # AHN6-proef: AHN uit een andere map (bijv. data/ahn6 van download_ahn.py --ahn-bron dataportaal).
+    parser.add_argument('--ahn-map', default=None,
+                        help='map met de AHN-bestanden en ahn_info.json (standaard <--data>/ahn)')
     parser.add_argument('--vergelijk', type=int, nargs='+', metavar='JAAR',
                         help='vergelijk twee jaren (bijv. --vergelijk 2022 2023) en maak '
                              f'groen_afgenomen/groen_toegenomen; met één jaar wordt met {JAAR} vergeleken. '
@@ -1493,7 +1498,7 @@ def main():
         except RuntimeError as e:
             print(f'  LET OP: luchtfoto {eerder_jaar} niet gelukt; eerder_groen wordt "geen waarde".\n  {e}')
     # Ronde 5, proef: AHN-hoogte per vlak "mogelijk verhard" (alleen informatie).
-    ahn = laad_ahn(args.data)
+    ahn = laad_ahn(args.data, args.ahn_map)
     resultaat = maak_meldingen_groen(args.bestand, rijen, infos, met_cir, rijen_eerder, eerder_jaar, ahn)
     if ahn is not None:
         resultaat['metadata']['ahn_proef'] = {

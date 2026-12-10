@@ -13,3 +13,7 @@ data/hr/
 
 # Meetronde gemeente (branch feature/gemeente-meetronde): downloads voor de hele gemeente
 data_gemeente/
+
+# AHN6-proef (branch feature/ahn6-proef): kaartbladen van het Dataportaal AHN
+# (opnieuw te downloaden met download_ahn.py --ahn-bron dataportaal)
+data/ahn6/

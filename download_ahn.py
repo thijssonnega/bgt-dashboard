@@ -38,6 +38,19 @@
 # voor de hele gemeente in één keer. Dan wordt per tegel van 1 x 1 km
 # opgehaald (alleen tegels waar een BGT-vlak van de werkset in ligt), met een
 # .vrt per laag die de tegels samenvoegt. Zonder --gebied verandert er niets.
+#
+# AHN6-PROEF (--ahn-bron dataportaal): AHN6 staat niet bij PDOK, wel bij het
+# Dataportaal AHN en Beeldmateriaal, als kaartbladen van 1 x 1 km (0,5 m).
+# De downloadlinks staan in twee lijsten: ahn6_dsm.txt en ahn6_dtm.txt (één
+# URL per regel). Het script haalt alleen de kaartbladen op die het testgebied
+# raken (alle BGT-vlakken van de werkset plus 10 m rand), en voegt ze samen tot
+# één DSM en één DTM op het testgebied, in hetzelfde formaat als de PDOK-
+# bestanden (EPSG:28992, "geen meting" = 3,4e38; de kaartbladen gebruiken -9999).
+# Uitvoer standaard in data/ahn6/ (in .gitignore), los van data/ahn/.
+# De kaartbladen zelf bevatten geen inwindatum; het jaar in de bestandsnaam
+# (AHN6_2026_...) wordt als "jaar volgens bestandsnaam" bewaard.
+#   python download_ahn.py --ahn-bron dataportaal --ahn-lijsten <map met de lijsten>
+# Zonder --ahn-bron (standaard pdok) verandert er niets.
 # =============================================================================
 import argparse
 import html
@@ -201,20 +214,167 @@ def haal_tegels(coverage, vrt, werkset, gebied):
             'bbox_rd': [x0, y0, x1, y1]}, urls
 
 
+# ---------------------------------------------------------------------------
+# AHN6-proef: Dataportaal AHN en Beeldmateriaal (kaartbladen van 1 x 1 km)
+# ---------------------------------------------------------------------------
+WERKSET = MAP / 'data' / 'BGT_testgebied_actueel.geojson'
+LIJSTEN = {'dsm': 'ahn6_dsm.txt', 'dtm': 'ahn6_dtm.txt'}
+# Bestandsnaam: AHN6_<jaar>_<M of R>_<x linksonder>_<y linksonder>.TIF (gecontroleerd
+# met de georeferentie van een kaartblad: 131000_449000 dekt x 131000-132000, y 449000-450000).
+KAARTBLAD = re.compile(r'(AHN\d)_(\d{4})_([A-Z])_(\d+)_(\d+)\.TIF$', re.I)
+BLAD_M = 1000
+
+
+def lees_lijst(pad):
+    bladen = []
+    for regel in Path(pad).read_text(encoding='utf-8').split():
+        m = KAARTBLAD.search(urllib.parse.urlparse(regel).path)
+        if not m:
+            raise SystemExit(f'FOUT: onverwachte regel in {pad}: {regel}')
+        bladen.append({'url': regel, 'versie': m[1].upper(), 'jaar': int(m[2]), 'x': int(m[4]), 'y': int(m[5]),
+                       'naam': Path(urllib.parse.urlparse(regel).path).name})
+    return bladen
+
+
+# Het testgebied: omhullende van alle BGT-vlakken van de werkset in RD, met rand,
+# afgerond op het 0,5 m-raster.
+def testgebied(werkset):
+    naar_rd = Transformer.from_crs(4326, 28992, always_xy=True)
+    vormen = [shapely.transform(shape(f['geometry']), lambda c: np.column_stack(naar_rd.transform(c[:, 0], c[:, 1])))
+              for f in json.loads(Path(werkset).read_bytes())['features']]
+    x0, y0, x1, y1 = shapely.union_all(vormen).bounds
+    x0, y0 = math.floor((x0 - RAND_M) / RES) * RES, math.floor((y0 - RAND_M) / RES) * RES
+    x1, y1 = math.ceil((x1 + RAND_M) / RES) * RES, math.ceil((y1 + RAND_M) / RES) * RES
+    return (x0, y0, x1, y1), f'{len(vormen)} BGT-vlakken van {Path(werkset).name} (+{RAND_M} m)'
+
+
+def haal_blad(blad, doel, pogingen=3):
+    laatste = None
+    for poging in range(pogingen):
+        try:
+            tijdelijk = doel.with_suffix('.tmp')
+            req = urllib.request.Request(blad['url'], headers={'User-Agent': 'bgt-ahn-proef/1.0'})
+            with urllib.request.urlopen(req, timeout=300) as r, open(tijdelijk, 'wb') as fh:
+                shutil.copyfileobj(r, fh)
+            with rasterio.open(tijdelijk) as ds:   # controle: juiste plek, RD, 0,5 m
+                ok = (ds.crs is not None and ds.crs.to_epsg() in (28992, 7415) and abs(ds.res[0] - RES) < 1e-6
+                      and (round(ds.bounds.left), round(ds.bounds.bottom)) == (blad['x'], blad['y']))
+                if not ok:
+                    raise RuntimeError(f'onverwacht kaartblad: {ds.crs}, {ds.res}, {ds.bounds}')
+            tijdelijk.replace(doel)
+            return
+        except Exception as e:  # noqa: BLE001 - opnieuw proberen, daarna echt falen
+            laatste = e
+            time.sleep(3 * (poging + 1))
+    raise SystemExit(f'FOUT: download mislukt na {pogingen} pogingen: {blad["url"]}\n  {laatste}')
+
+
+# Downloadt de kaartbladen die bbox raken en voegt ze samen tot één raster op bbox.
+def maak_mozaiek(bladen, bbox, map_bladen, doel):
+    from rasterio.merge import merge
+    x0, y0, x1, y1 = bbox
+    nodig = [b for b in bladen if b['x'] < x1 and b['x'] + BLAD_M > x0 and b['y'] < y1 and b['y'] + BLAD_M > y0]
+    nodig.sort(key=lambda b: (b['y'], b['x']))
+    # Elke 1 x 1 km-cel die het gebied raakt, moet in de lijst staan; anders stoppen.
+    cellen = {(x, y) for x in range(int(x0 // BLAD_M) * BLAD_M, int(x1), BLAD_M)
+              for y in range(int(y0 // BLAD_M) * BLAD_M, int(y1), BLAD_M)}
+    ontbreekt = sorted(cellen - {(b['x'], b['y']) for b in nodig})
+    if ontbreekt:
+        raise SystemExit(f'FOUT: kaartbladen {ontbreekt} raken het gebied maar staan niet in de lijst.')
+    map_bladen.mkdir(parents=True, exist_ok=True)
+    paden = []
+    for b in nodig:
+        pad = map_bladen / b['naam']
+        if not pad.exists():
+            print(f"  download {b['naam']}")
+            haal_blad(b, pad)
+        paden.append(pad)
+    bronnen = [rasterio.open(p) for p in paden]
+    try:
+        nodata_blad = bronnen[0].nodata
+        data, transform = merge(bronnen, bounds=bbox, res=RES, nodata=nodata_blad)
+    finally:
+        for ds in bronnen:
+            ds.close()
+    a = data[0].astype(np.float32)
+    leeg = ~np.isfinite(a) | ((a == nodata_blad) if nodata_blad is not None else False)
+    a[leeg] = np.float32(AHN_GEEN_WAARDE)   # zelfde "geen meting" als PDOK, zodat groensignaal.py hetzelfde rekent
+    with rasterio.open(doel, 'w', driver='GTiff', width=a.shape[1], height=a.shape[0], count=1, dtype='float32',
+                       crs='EPSG:28992', transform=transform, nodata=AHN_GEEN_WAARDE, compress='deflate') as uit:
+        uit.write(a, 1)
+    return nodig, float(leeg.mean())
+
+
+def main_dataportaal(args, versie_gevraagd):
+    lijsten = Path(args.ahn_lijsten) if args.ahn_lijsten else MAP
+    bladen = {k: lees_lijst(lijsten / naam) for k, naam in LIJSTEN.items()}
+    versies = {b['versie'] for bs in bladen.values() for b in bs}
+    if len(versies) != 1:
+        raise SystemExit(f'FOUT: de lijsten bevatten meerdere AHN-versies: {sorted(versies)}')
+    versie = versies.pop()
+    if versie_gevraagd and versie_gevraagd != versie:
+        raise SystemExit(f'FOUT: de lijsten bevatten {versie}, niet {versie_gevraagd}. Niets gedownload.')
+    uitmap = Path(args.uitmap) if args.uitmap else MAP / 'data' / versie.lower()
+    paden = {k: uitmap / f'{versie.lower()}_{k}_05m.tif' for k in COVERAGES}
+    info_versie, actief = uitmap / f'{versie.lower()}_info.json', uitmap / 'ahn_info.json'
+    if not args.opnieuw and all(p.exists() for p in paden.values()) and info_versie.exists():
+        shutil.copyfile(info_versie, actief)
+        print(f'{versie} bestaat al, hergebruikt: {uitmap}')
+        return
+    bbox, bron = testgebied(args.werkset or WERKSET)
+    print(f'{versie} van het Dataportaal AHN ophalen voor {bron}: RD {bbox}')
+    uitmap.mkdir(parents=True, exist_ok=True)
+    gebruikt, leeg = {}, {}
+    for k in COVERAGES:
+        nodig, leeg[k] = maak_mozaiek(bladen[k], bbox, uitmap / 'kaartbladen', paden[k])
+        gebruikt[k] = nodig
+        print(f"  {k}: {len(nodig)} kaartbladen -> {paden[k]} ({leeg[k]:.1%} zonder meting)")
+    jaren = sorted({b['jaar'] for bs in gebruikt.values() for b in bs})
+    info = {
+        'ahn_versie': versie,
+        'bron': 'Dataportaal AHN en Beeldmateriaal (kaartbladen 1 x 1 km, 0,5 m)',
+        'inwinperiode_metadata': 'onbekend (geen inwindatum in de metadata van de kaartbladen)',
+        'jaar_volgens_bestandsnaam': jaren,
+        'opmerking': ('De GeoTIFF-kaartbladen bevatten geen inwindatum. Het jaar komt uit de bestandsnaam '
+                      '(AHN6_<jaar>_...). AHN6 wordt volgens het Nationaal Georegister ingewonnen in 2025-2027.'),
+        'lijsten': {k: str(lijsten / n) for k, n in LIJSTEN.items()},
+        'kaartbladen': {k: [b['naam'] for b in bs] for k, bs in gebruikt.items()},
+        'urls': {k: [b['url'] for b in bs] for k, bs in gebruikt.items()},
+        'aandeel_zonder_meting': {k: round(v, 4) for k, v in leeg.items()},
+        'bbox_rd': list(bbox), 'gebied': bron, 'resolutie_m': RES,
+        'gedownload_utc': datetime.now(timezone.utc).isoformat(timespec='seconds'),
+        'bestanden': {k: p.name for k, p in paden.items()},
+    }
+    for doel in (info_versie, actief):
+        doel.write_text(json.dumps(info, indent=2, ensure_ascii=False), encoding='utf-8')
+    print(f"  jaar volgens bestandsnaam: {', '.join(map(str, jaren))}; inwindatum: niet in de metadata")
+
+
 def main():
     parser = argparse.ArgumentParser(description='Download AHN DSM en DTM (0,5 m) bij PDOK voor de proef.')
     parser.add_argument('--opnieuw', action='store_true', help='ook ophalen als de bestanden al bestaan')
-    parser.add_argument('--ahn-versie', default=STANDAARD_VERSIE,
-                        help=f'welke AHN-versie (standaard {STANDAARD_VERSIE}); PDOK moet die als actuele AHN leveren')
+    parser.add_argument('--ahn-versie', default=None,
+                        help=f'welke AHN-versie (standaard {STANDAARD_VERSIE}); PDOK moet die als actuele AHN leveren. '
+                             'Met --ahn-bron dataportaal: de versie uit de lijsten (dit is dan een controle)')
+    parser.add_argument('--ahn-bron', choices=('pdok', 'dataportaal'), default='pdok',
+                        help='pdok (standaard, WCS) of dataportaal (AHN6-proef: kaartbladen uit ahn6_dsm.txt en ahn6_dtm.txt)')
+    parser.add_argument('--ahn-lijsten', default=None,
+                        help='met --ahn-bron dataportaal: map met ahn6_dsm.txt en ahn6_dtm.txt (standaard de projectmap)')
     parser.add_argument('--gebied', default=None, help='meetronde gemeente: GeoJSON met de gemeentegrens (tegels + .vrt)')
     parser.add_argument('--werkset', default=None, help='meetronde gemeente: de BGT-werkset (bepaalt welke tegels)')
     parser.add_argument('--uitmap', default=None, help='map voor de AHN-bestanden (standaard data/ahn)')
     args = parser.parse_args()
+    if args.ahn_bron == 'dataportaal':
+        if args.gebied:
+            parser.error('--ahn-bron dataportaal werkt (nog) alleen voor het testgebied, niet met --gebied')
+        return main_dataportaal(args, args.ahn_versie.upper().replace(' ', '') if args.ahn_versie else None)
+    if args.ahn_lijsten:
+        parser.error('--ahn-lijsten hoort bij --ahn-bron dataportaal')
     if bool(args.gebied) != bool(args.werkset):
         parser.error('--gebied en --werkset horen bij elkaar')
     global UITMAP
     UITMAP = Path(args.uitmap) if args.uitmap else UITMAP
-    versie = args.ahn_versie.upper().replace(' ', '')
+    versie = (args.ahn_versie or STANDAARD_VERSIE).upper().replace(' ', '')
     ext = 'vrt' if args.gebied else 'tif'
     paden = {k: UITMAP / f'{versie.lower()}_{k}_05m.{ext}' for k in COVERAGES}
     info_versie = UITMAP / f'{versie.lower()}_info.json'
