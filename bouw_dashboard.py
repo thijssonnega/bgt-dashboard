@@ -28,6 +28,10 @@
 #   python bouw_dashboard.py --zonder-opencv
 #   python bouw_dashboard.py --drempel KLEIN_M2=3 --info-telt-mee
 #   python bouw_dashboard.py --ahn-versie AHN6   (AHN-informatie met een andere versie)
+#   python bouw_dashboard.py --ahn-bron dataportaal --ahn-lijsten <map met ahn6_dsm.txt en ahn6_dtm.txt>
+#     (AHN6-proef: AHN6-kaartbladen van het Dataportaal AHN in data/ahn6/; LET OP: bouwt
+#      net als altijd dashboard/ opnieuw op. Voor de proef zelf is alleen groensignaal.py
+#      met --ahn-map data/ahn6 naar uitvoer_ahn6/ gedraaid, zie docs/proef_ahn6.md.)
 # =============================================================================
 import argparse
 import json
@@ -45,6 +49,8 @@ WERKSET = 'data/BGT_testgebied_actueel.geojson'
 JAARPAREN = [(2022, 2023), (2023, 2024), (2024, 2026), (2025, 2026)]
 # Wat er opzij wordt gezet: alle uitvoer van de keten. De luchtfoto's en de
 # werkset blijven staan, want die zijn invoer.
+# AHN6-proef: waar download_ahn.py --ahn-bron dataportaal de AHN neerzet.
+AHN_DATAPORTAAL_MAP = 'data/ahn6'
 UITVOER = ['dashboard/meldingen*.geojson', 'dashboard/bgt_vlakken.geojson', 'dashboard/opencv_vlakken.json',
            'data/groensignaal_*.csv']
 
@@ -84,8 +90,14 @@ def main():
                         help='laat ook signalen met ernst info als melding tellen')
     parser.add_argument('--ahn-versie', default=None,
                         help='AHN-versie voor de AHN-informatie, bijv. AHN6 (standaard die van download_ahn.py)')
+    parser.add_argument('--ahn-bron', choices=('pdok', 'dataportaal'), default='pdok',
+                        help='pdok (standaard) of dataportaal (AHN6-proef, kaartbladen uit de lijsten)')
+    parser.add_argument('--ahn-lijsten', default=None,
+                        help='met --ahn-bron dataportaal: map met ahn6_dsm.txt en ahn6_dtm.txt (standaard de projectmap)')
     dr.voeg_argumenten_toe(parser)
     args = parser.parse_args()
+    if args.ahn_lijsten and args.ahn_bron != 'dataportaal':
+        parser.error('--ahn-lijsten hoort bij --ahn-bron dataportaal')
 
     # Eerst de drempels controleren, zodat een typefout niets verplaatst.
     dr.laad(args.drempels, args.drempel)
@@ -95,10 +107,14 @@ def main():
 
     # AHN (proef, ronde 5) vóór het opzijzetten: download_ahn.py bepaalt het
     # gebied uit dashboard/meldingen_groen.geojson en hergebruikt bestaande bestanden.
-    draai('download_ahn.py', *(['--ahn-versie', args.ahn_versie] if args.ahn_versie else []))
+    ahn_opties, ahn_map = [], []
+    if args.ahn_bron == 'dataportaal':
+        ahn_opties = ['--ahn-bron', 'dataportaal', '--uitmap', AHN_DATAPORTAAL_MAP]             + (['--ahn-lijsten', args.ahn_lijsten] if args.ahn_lijsten else [])
+        ahn_map = ['--ahn-map', AHN_DATAPORTAAL_MAP]
+    draai('download_ahn.py', *(['--ahn-versie', args.ahn_versie] if args.ahn_versie else []), *ahn_opties)
     zet_opzij()
     draai('maak_meldingen.py', WERKSET, '--uitvoer', 'dashboard/meldingen.geojson', *drempel_opties)
-    draai('groensignaal.py', WERKSET, '--uitvoer', 'dashboard/meldingen_groen.geojson', *opencv, *drempel_opties)
+    draai('groensignaal.py', WERKSET, '--uitvoer', 'dashboard/meldingen_groen.geojson', *opencv, *ahn_map, *drempel_opties)
     for oud, nieuw in JAARPAREN:
         draai('groensignaal.py', WERKSET, '--vergelijk', oud, nieuw, *opencv, *drempel_opties)
     # OpenCV-waarden per vlak klaarzetten voor de kaartlaag in het dashboard
