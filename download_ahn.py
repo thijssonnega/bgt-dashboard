@@ -305,6 +305,64 @@ def maak_mozaiek(bladen, bbox, map_bladen, doel):
     return nodig, float(leeg.mean())
 
 
+# Ronde 9, meetronde gemeente: kaartbladen die een BGT-vlak van de werkset raken,
+# omgezet naar dezelfde vorm als de PDOK-bestanden (EPSG:28992, "geen meting" =
+# 3,4e38) en samengevoegd met een .vrt. Ruwe kaartbladen in KAARTBLADEN (cache).
+KAARTBLADEN = MAP / 'data' / 'ahn6' / 'kaartbladen'
+
+
+def maak_vrt_dataportaal(bladen, werkset, map_uit, vrt):
+    naar_rd = Transformer.from_crs(4326, 28992, always_xy=True)
+    vlakken = [shapely.transform(shape(f['geometry']), lambda c: np.column_stack(naar_rd.transform(c[:, 0], c[:, 1])))
+               for f in json.loads(Path(werkset).read_bytes())['features']]
+    boom = STRtree([v.buffer(RAND_M) for v in vlakken])
+    nodig = [b for b in bladen if len(boom.query(box(b['x'], b['y'], b['x'] + BLAD_M, b['y'] + BLAD_M)))]
+    x0, y0, x1, y1 = shapely.union_all([v.buffer(RAND_M) for v in vlakken]).bounds
+    cellen = {(x, y) for x in range(int(x0 // BLAD_M) * BLAD_M, int(x1) + 1, BLAD_M)
+              for y in range(int(y0 // BLAD_M) * BLAD_M, int(y1) + 1, BLAD_M)
+              if len(boom.query(box(x, y, x + BLAD_M, y + BLAD_M)))}
+    ontbreekt = sorted(cellen - {(b['x'], b['y']) for b in nodig})
+    if ontbreekt:
+        # Niet stoppen: AHN6 is (nog) niet overal beschikbaar. Vlakken daar krijgen
+        # ahn_oordeel "geen data"; de ontbrekende kaartbladen staan in de info.
+        print(f'  LET OP: kaartbladen {ontbreekt} raken een BGT-vlak maar staan niet in de lijst; '
+              'daar geen AHN6 ("geen data").')
+    gx0, gy0 = min(b['x'] for b in nodig), min(b['y'] for b in nodig)
+    gx1, gy1 = max(b['x'] for b in nodig) + BLAD_M, max(b['y'] for b in nodig) + BLAD_M
+    map_tegels = map_uit / f'tegels_{vrt.stem}'
+    map_tegels.mkdir(parents=True, exist_ok=True)
+    KAARTBLADEN.mkdir(parents=True, exist_ok=True)
+    bronnen = []
+    for b in sorted(nodig, key=lambda b: (b['y'], b['x'])):
+        ruw = KAARTBLADEN / b['naam']
+        if not ruw.exists():
+            print(f"  download {b['naam']}")
+            haal_blad(b, ruw)
+        tegel = map_tegels / f"t_{b['x']}_{b['y']}.tif"
+        if not tegel.exists():
+            with rasterio.open(ruw) as ds:
+                a = ds.read(1).astype(np.float32)
+                leeg = ~np.isfinite(a) | ((a == ds.nodata) if ds.nodata is not None else False)
+                a[leeg] = np.float32(AHN_GEEN_WAARDE)
+                with rasterio.open(tegel, 'w', driver='GTiff', width=ds.width, height=ds.height, count=1,
+                                   dtype='float32', crs='EPSG:28992', transform=ds.transform,
+                                   nodata=AHN_GEEN_WAARDE, compress='deflate') as uit:
+                    uit.write(a, 1)
+        c0, r0 = round((b['x'] - gx0) / RES), round((gy1 - (b['y'] + BLAD_M)) / RES)
+        n = round(BLAD_M / RES)
+        bronnen.append(f'<SimpleSource><SourceFilename relativeToVRT="1">{map_tegels.name}/{tegel.name}</SourceFilename>'
+                       f'<SourceBand>1</SourceBand><SrcRect xOff="0" yOff="0" xSize="{n}" ySize="{n}"/>'
+                       f'<DstRect xOff="{c0}" yOff="{r0}" xSize="{n}" ySize="{n}"/></SimpleSource>')
+    w, h = round((gx1 - gx0) / RES), round((gy1 - gy0) / RES)
+    srs = rasterio.crs.CRS.from_epsg(28992).to_wkt()
+    vrt.write_text(f'<VRTDataset rasterXSize="{w}" rasterYSize="{h}"><SRS>{html.escape(srs)}</SRS>'
+                   f'<GeoTransform>{float(gx0)!r}, {RES!r}, 0, {float(gy1)!r}, 0, {-RES!r}</GeoTransform>'
+                   f'<VRTRasterBand dataType="Float32" band="1"><NoDataValue>{AHN_GEEN_WAARDE!r}</NoDataValue>'
+                   + ''.join(bronnen) + '</VRTRasterBand></VRTDataset>', encoding='utf-8')
+    print(f'  {vrt.name}: {len(nodig)} kaartbladen -> {vrt}')
+    return nodig, [gx0, gy0, gx1, gy1], ontbreekt
+
+
 def main_dataportaal(args, versie_gevraagd):
     lijsten = Path(args.ahn_lijsten) if args.ahn_lijsten else MAP
     bladen = {k: lees_lijst(lijsten / naam) for k, naam in LIJSTEN.items()}
@@ -315,32 +373,43 @@ def main_dataportaal(args, versie_gevraagd):
     if versie_gevraagd and versie_gevraagd != versie:
         raise SystemExit(f'FOUT: de lijsten bevatten {versie}, niet {versie_gevraagd}. Niets gedownload.')
     uitmap = Path(args.uitmap) if args.uitmap else MAP / 'data' / versie.lower()
-    paden = {k: uitmap / f'{versie.lower()}_{k}_05m.tif' for k in COVERAGES}
+    ext = 'vrt' if args.gebied else 'tif'
+    paden = {k: uitmap / f'{versie.lower()}_{k}_05m.{ext}' for k in COVERAGES}
     info_versie, actief = uitmap / f'{versie.lower()}_info.json', uitmap / 'ahn_info.json'
     if not args.opnieuw and all(p.exists() for p in paden.values()) and info_versie.exists():
         shutil.copyfile(info_versie, actief)
         print(f'{versie} bestaat al, hergebruikt: {uitmap}')
         return
-    bbox, bron = testgebied(args.werkset or WERKSET)
-    print(f'{versie} van het Dataportaal AHN ophalen voor {bron}: RD {bbox}')
     uitmap.mkdir(parents=True, exist_ok=True)
-    gebruikt, leeg = {}, {}
-    for k in COVERAGES:
-        nodig, leeg[k] = maak_mozaiek(bladen[k], bbox, uitmap / 'kaartbladen', paden[k])
-        gebruikt[k] = nodig
-        print(f"  {k}: {len(nodig)} kaartbladen -> {paden[k]} ({leeg[k]:.1%} zonder meting)")
+    gebruikt, leeg, ontbrekend = {}, {}, {}
+    if args.gebied:
+        # Meetronde gemeente: kaartbladen rond alle BGT-vlakken van de werkset, met .vrt.
+        bron = f'alle BGT-vlakken van {Path(args.werkset).name} (gemeente {Path(args.gebied).name}), kaartbladen'
+        print(f'{versie} van het Dataportaal AHN ophalen voor {bron}')
+        for k in COVERAGES:
+            gebruikt[k], bbox, ontbrekend[k] = maak_vrt_dataportaal(bladen[k], args.werkset, uitmap, paden[k])
+    else:
+        bbox, bron = testgebied(args.werkset or WERKSET)
+        print(f'{versie} van het Dataportaal AHN ophalen voor {bron}: RD {bbox}')
+        for k in COVERAGES:
+            nodig, leeg[k] = maak_mozaiek(bladen[k], bbox, KAARTBLADEN, paden[k])
+            gebruikt[k] = nodig
+            print(f"  {k}: {len(nodig)} kaartbladen -> {paden[k]} ({leeg[k]:.1%} zonder meting)")
     jaren = sorted({b['jaar'] for bs in gebruikt.values() for b in bs})
     info = {
         'ahn_versie': versie,
         'bron': 'Dataportaal AHN en Beeldmateriaal (kaartbladen 1 x 1 km, 0,5 m)',
-        'inwinperiode_metadata': 'onbekend (geen inwindatum in de metadata van de kaartbladen)',
+        # Ronde 9: zo leesbaar in het dashboard ("ingewonnen ..."); de kaartbladen hebben geen inwindatum.
+        'inwinperiode_metadata': f"onbekend (jaar volgens bestandsnaam: {', '.join(map(str, jaren))})",
         'jaar_volgens_bestandsnaam': jaren,
         'opmerking': ('De GeoTIFF-kaartbladen bevatten geen inwindatum. Het jaar komt uit de bestandsnaam '
                       '(AHN6_<jaar>_...). AHN6 wordt volgens het Nationaal Georegister ingewonnen in 2025-2027.'),
         'lijsten': {k: str(lijsten / n) for k, n in LIJSTEN.items()},
         'kaartbladen': {k: [b['naam'] for b in bs] for k, bs in gebruikt.items()},
         'urls': {k: [b['url'] for b in bs] for k, bs in gebruikt.items()},
-        'aandeel_zonder_meting': {k: round(v, 4) for k, v in leeg.items()},
+        **({'aandeel_zonder_meting': {k: round(v, 4) for k, v in leeg.items()}} if leeg else {}),
+        **({'kaartbladen_niet_in_lijst': {k: [f'{x}_{y}' for x, y in v] for k, v in ontbrekend.items()}}
+           if any(ontbrekend.values()) else {}),
         'bbox_rd': list(bbox), 'gebied': bron, 'resolutie_m': RES,
         'gedownload_utc': datetime.now(timezone.utc).isoformat(timespec='seconds'),
         'bestanden': {k: p.name for k, p in paden.items()},
@@ -365,8 +434,8 @@ def main():
     parser.add_argument('--uitmap', default=None, help='map voor de AHN-bestanden (standaard data/ahn)')
     args = parser.parse_args()
     if args.ahn_bron == 'dataportaal':
-        if args.gebied:
-            parser.error('--ahn-bron dataportaal werkt (nog) alleen voor het testgebied, niet met --gebied')
+        if bool(args.gebied) != bool(args.werkset) and args.gebied:
+            parser.error('--gebied en --werkset horen bij elkaar')
         return main_dataportaal(args, args.ahn_versie.upper().replace(' ', '') if args.ahn_versie else None)
     if args.ahn_lijsten:
         parser.error('--ahn-lijsten hoort bij --ahn-bron dataportaal')

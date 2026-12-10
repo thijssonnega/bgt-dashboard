@@ -71,6 +71,14 @@
     "VERANDERING_DREMPEL": {
       "waarde": 0.4,
       "onderbouwing": "Gelijk aan het signaal. Oorspronkelijk (ronde 1) niet verhoogd naar 0,50, omdat dan X-0001 (doolhofhaag gesnoeid) en X-0008 (terrein heringericht) wegvielen. Die onderbouwing geldt sinds ronde 4 niet meer: X-0001 is nagekeken en is geen BGT-mutatie (het vlak is nog steeds groen), en groen afgenomen telt sinds ronde 4 niet meer als melding (ernst info). De waarde 0,40 is niet aangepast en bepaalt alleen nog welke signalen groen afgenomen/toegenomen er zijn. X-0001 en X-0008 blijven buiten de eindtoets."
+    },
+    "NDVI_MEDIAAN_MAX": {
+      "waarde": 0.1,
+      "onderbouwing": "Ronde 9 (10-12-2026). Een signaal 'mogelijk verhard of kaal' telt niet als melding als de mediaan NDVI 2026 van het vlak boven deze waarde ligt (reden: 'begroeid volgens infrarood'). Definitie van de opdrachtgever: een vlak is begroeid als het rood terugkomt op infrarood, ongeacht hoe het er op de kleurenfoto uitziet (droog gras, struiken, bomen zonder volledig blad). Getest op 50 beoordeelde meldingen (11 testgebied, 07-12; 39 steekproef gemeente, 10-12): van 54,3% naar 32,1% onterecht; 16 van 25 onterechte en 2 van 21 terechte (G-0433, G-0664) vallen weg. 0,10 is een van de vooraf gekozen waarden (0,10 / 0,12 / 0,15), niet gezocht op de uitkomst. Zie docs/proef_ndvi_meerjaren.md. De signaal-drempels en de ID's veranderen niet."
+    },
+    "SCHADUW_MAX_AANDEEL": {
+      "waarde": 0.5,
+      "onderbouwing": "Ronde 9 (10-12-2026). Uitzondering op NDVI_MEDIAAN_MAX: ligt meer dan dit deel van de pixels van het vlak in de schaduw, dan geldt de infraroodcheck niet (NDVI is in schaduw onbetrouwbaar) en blijft de melding staan met 'schaduw, NDVI onbetrouwbaar'. Schaduw volgens het bestaande schaduwfilter (opencv.schaduw_v: helderheid V < 60 op de kleurenfoto 2026). Besluit opdrachtgever. Getoetst op de 50 beoordeelde meldingen: geen enkel vlak heeft meer dan 50% schaduw, dus de uitzondering verandert daar niets (0 onterechte erbij, 0 terechte terug); daarom ingevoerd volgens de afspraak 'minstens zo goed'."
     }
   },
   "mogelijk_verhard": {

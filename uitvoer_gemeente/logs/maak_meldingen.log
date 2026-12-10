@@ -1,4 +1,4 @@
-1902 meldingen uit 10582 objecten -> C:\Users\monic\OneDrive\Downloads\BGT_dashboard (1)\BGT_dashboard\uitvoer_gemeente\dashboard\meldingen.geojson
+1902 meldingen uit 10582 objecten -> C:\Users\thijs\bgt-dashboard\uitvoer_gemeente\dashboard\meldingen.geojson
      0  ongeldige_geometrie
      0  overlap
      0  dubbele_geometrie
@@ -9,7 +9,7 @@
    712  klein_vlak
    176  randobject
    735  open_ruimte
-10582 BGT-vlakken -> C:\Users\monic\OneDrive\Downloads\BGT_dashboard (1)\BGT_dashboard\uitvoer_gemeente\dashboard\bgt_vlakken.geojson
+10582 BGT-vlakken -> C:\Users\thijs\bgt-dashboard\uitvoer_gemeente\dashboard\bgt_vlakken.geojson
    335  bosplantsoen
   4136  heesters
   4825  gras- en kruidachtigen

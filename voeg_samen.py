@@ -69,6 +69,28 @@ import drempels as dr
 # signalen uit verschillende scripts over hetzelfde vlak kunnen gaan.
 # Er wordt niets weggegooid: elk signaal krijgt de velden score_vlak,
 # telt_als_melding en reden_melding. De ID's veranderen niet.
+#
+# Ronde 9 (10-12-2026): infraroodcheck voor "mogelijk verhard of kaal". Een
+# signaal dat volgens de score als melding zou tellen, telt toch niet als de
+# mediaan NDVI van het vlak boven NDVI_MEDIAAN_MAX ligt: volgens de
+# opdrachtgever is het vlak dan begroeid (rood op infrarood). Uitzondering: ligt
+# meer dan SCHADUW_MAX_AANDEEL van het vlak in de schaduw, dan is NDVI
+# onbetrouwbaar en blijft de melding staan. Alleen dit signaal verandert; de
+# score van het vlak (en dus andere signalen op hetzelfde vlak) blijft gelijk.
+# Bestanden zonder ndvi_mediaan (van voor ronde 9): geen check.
+def infraroodcheck(p, d):
+    if p.get('type') != 'mogelijk_verhard' or p.get('ndvi_mediaan') is None:
+        return None
+    grens = dr.waarde(d, 'melding', 'NDVI_MEDIAAN_MAX')
+    if p['ndvi_mediaan'] <= grens:
+        return None
+    nl = lambda x: f'{x:.2f}'.replace('.', ',')
+    if p.get('schaduw_aandeel') is not None and p['schaduw_aandeel'] > dr.waarde(d, 'melding', 'SCHADUW_MAX_AANDEEL'):
+        return ('schaduw', f"Infraroodcheck geldt niet: schaduw, NDVI onbetrouwbaar "
+                           f"({p['schaduw_aandeel']:.0%} van het vlak in schaduw; mediaan NDVI {nl(p['ndvi_mediaan'])}).")
+    return ('begroeid', f"begroeid volgens infrarood (mediaan NDVI {nl(p['ndvi_mediaan'])})")
+
+
 def bereken_score(features, d, info_telt_mee=None):
     gewicht = dr.waarde(d, 'score', 'gewichten')
     minimum = dr.waarde(d, 'score', 'minimum')
@@ -99,6 +121,16 @@ def bereken_score(features, d, info_telt_mee=None):
         else:
             mee = '; '.join(bijdrage[p['lokaal_id']]) if p.get('lokaal_id') else f"{p['id']} ({w})"
             telt, reden = True, f'Telt als melding: score van het vlak is {s} (minimaal {minimum}). Bijdragen: {mee}.'
+            # Ronde 9: infraroodcheck (alleen mogelijk verhard of kaal).
+            check = infraroodcheck(p, d)
+            if check and check[0] == 'begroeid':
+                telt, reden = False, f'Telt niet als melding: {check[1]}.'
+            elif check:
+                reden += ' ' + check[1]
+                if 'schaduw, NDVI onbetrouwbaar' not in (p.get('toelichting') or ''):
+                    p['toelichting'] = (p.get('toelichting') or '').rstrip() + ' Schaduw, NDVI onbetrouwbaar.'
+            p['infraroodcheck'] = check[0] if check else (
+                'n.v.t.' if p.get('type') != 'mogelijk_verhard' or p.get('ndvi_mediaan') is None else 'niet begroeid')
         p['score_vlak'] = s
         p['telt_als_melding'] = telt
         p['reden_melding'] = reden.strip()
@@ -255,6 +287,17 @@ def voeg_samen(paden, zonder_typen=(), vervang=None, drempels=None, info_telt_me
                                '(tenzij info_telt_mee) en de score van zijn BGT-vlak minstens het minimum is. '
                                'De score is de som van de gewichten (per ernst) van alle signalen op dat vlak '
                                'die de meldingsdrempels halen, over alle samengevoegde bestanden.'}
+    # Ronde 9: uitkomst van de infraroodcheck (mogelijk verhard of kaal).
+    check = collections.Counter(f['properties']['infraroodcheck'] for f in features
+                                if f['properties'].get('infraroodcheck') not in (None, 'n.v.t.'))
+    meta['infraroodcheck'] = {
+        'begroeid_geen_melding': check.get('begroeid', 0), 'schaduw_blijft_melding': check.get('schaduw', 0),
+        'niet_begroeid': check.get('niet begroeid', 0),
+        'ndvi_mediaan_max': dr.waarde(drempels, 'melding', 'NDVI_MEDIAAN_MAX'),
+        'schaduw_max_aandeel': dr.waarde(drempels, 'melding', 'SCHADUW_MAX_AANDEEL'),
+        'uitleg': ('Ronde 9: een signaal mogelijk verhard of kaal dat anders als melding zou tellen, telt niet als '
+                   'de mediaan NDVI boven NDVI_MEDIAAN_MAX ligt (begroeid volgens infrarood), behalve als meer dan '
+                   'SCHADUW_MAX_AANDEEL van het vlak in de schaduw ligt (NDVI onbetrouwbaar).')}
     # Ronde 3: OpenCV-oordeel per soort, apart voor meldingen en voor alle signalen.
     # Alleen informatie; het verandert niets aan telt_als_melding.
     oordeel = {'meldingen': collections.defaultdict(collections.Counter), 'signalen': collections.defaultdict(collections.Counter)}

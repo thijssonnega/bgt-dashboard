@@ -1,8 +1,8 @@
 Stap 1: luchtfoto 2024 en 2026 ophalen
-  rgb 2024: bestaat al, hergebruikt: C:\Users\monic\OneDrive\Downloads\BGT_dashboard (1)\BGT_dashboard\data_gemeente\luchtfoto_2024_orthoHR_rgb.vrt
-  cir 2024: bestaat al, hergebruikt: C:\Users\monic\OneDrive\Downloads\BGT_dashboard (1)\BGT_dashboard\data_gemeente\luchtfoto_2024_ortho25IR_cir.vrt
-  rgb 2026: bestaat al, hergebruikt: C:\Users\monic\OneDrive\Downloads\BGT_dashboard (1)\BGT_dashboard\data_gemeente\luchtfoto_2026_orthoHR_rgb.vrt
-  cir 2026: bestaat al, hergebruikt: C:\Users\monic\OneDrive\Downloads\BGT_dashboard (1)\BGT_dashboard\data_gemeente\luchtfoto_2026_orthoHRIR_cir.vrt
+  rgb 2024: bestaat al, hergebruikt: C:\Users\thijs\bgt-dashboard\data_gemeente\luchtfoto_2024_orthoHR_rgb.vrt
+  cir 2024: bestaat al, hergebruikt: C:\Users\thijs\bgt-dashboard\data_gemeente\luchtfoto_2024_ortho25IR_cir.vrt
+  rgb 2026: bestaat al, hergebruikt: C:\Users\thijs\bgt-dashboard\data_gemeente\luchtfoto_2026_orthoHR_rgb.vrt
+  cir 2026: bestaat al, hergebruikt: C:\Users\thijs\bgt-dashboard\data_gemeente\luchtfoto_2026_orthoHRIR_cir.vrt
   opnameperiode rgb 2024 volgens metadata: 2024-01-01 t/m 2024-06-01
   opnameperiode cir 2024 volgens metadata: 2024-05-15 t/m 2024-08-15
   opnameperiode rgb 2026 volgens metadata: 2026-01-01 t/m 2026-06-01
@@ -14,7 +14,7 @@ Stap 1: luchtfoto 2024 en 2026 ophalen
   mediaan hele gebied: EXG 0.096 -> 0.096 (+0.000), NDVI 0.271 -> 0.316 (+0.044)
   schaduwfilter OpenCV AAN (V < 60 in één van beide jaren telt niet mee), per vlak berekend (meetronde gemeente)
 Stap 2: groenindex per vlak, per jaar
-  10582 vlakken -> C:\Users\monic\OneDrive\Downloads\BGT_dashboard (1)\BGT_dashboard\uitvoer_gemeente\data\groensignaal_2024_2026.csv
+  10582 vlakken -> C:\Users\thijs\bgt-dashboard\uitvoer_gemeente\data\groensignaal_2024_2026.csv
   2024: mediaan aandeel groen per vlak: EXG 0.42, NDVI 0.41, OCV 0.64
   2026: mediaan aandeel groen per vlak: EXG 0.58, NDVI 0.82, OCV 0.78
   mediane verandering aandeel groene pixels 2024 -> 2026 per soort (ExG / NDVI):
@@ -42,7 +42,7 @@ Stap 2: groenindex per vlak, per jaar
   robuuste spreiding afwijking EXG: 0.244
   robuuste spreiding afwijking NDVI: 0.283
 Stap 3: meldingen
-  560 meldingen -> C:\Users\monic\OneDrive\Downloads\BGT_dashboard (1)\BGT_dashboard\uitvoer_gemeente\dashboard\meldingen_groen_verschil_2024_2026.geojson
+  560 meldingen -> C:\Users\thijs\bgt-dashboard\uitvoer_gemeente\dashboard\meldingen_groen_verschil_2024_2026.geojson
   halen de meldingsdrempels: groen_afgenomen 272 van 291, groen_toegenomen 242 van 269
 
   soort groen               vlakken     groen_afgenomen    groen_toegenomen

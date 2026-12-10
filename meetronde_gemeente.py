@@ -24,9 +24,15 @@
 # Looptijden: uitvoer_gemeente/looptijden_<met|zonder>_downloads.json, met de
 # computer waarop is gemeten. Logboek per stap in uitvoer_gemeente/logs/.
 #
+# Ronde 9: --ahn-bron dataportaal gebruikt AHN6 (kaartbladen van het Dataportaal
+# AHN, zie download_ahn.py) in data_gemeente/ahn6/ in plaats van AHN4 van PDOK.
+# --niet-meten bouwt opnieuw zonder looptijden_*.json te overschrijven (de
+# meting van de meetronde blijft dan staan).
+#
 # Gebruik:
 #   python meetronde_gemeente.py                       (met downloads)
 #   python meetronde_gemeente.py --zonder-downloads    (alleen de keten)
+#   python meetronde_gemeente.py --ahn-bron dataportaal --niet-meten
 # =============================================================================
 import argparse
 import ctypes
@@ -169,7 +175,12 @@ def main():
     parser = argparse.ArgumentParser(description='Meetronde: de keten voor de hele gemeente IJsselstein.')
     parser.add_argument('--zonder-downloads', action='store_true', help='alleen de keten; downloads moeten er al zijn')
     parser.add_argument('--zonder-ahn', action='store_true', help='AHN niet downloaden (ahn_oordeel "geen data")')
+    parser.add_argument('--ahn-bron', choices=('pdok', 'dataportaal'), default='pdok',
+                        help='pdok (AHN4, standaard) of dataportaal (AHN6-kaartbladen uit ahn6_dsm.txt/ahn6_dtm.txt)')
+    parser.add_argument('--niet-meten', action='store_true',
+                        help='looptijden_*.json niet overschrijven (alleen opnieuw bouwen)')
     args = parser.parse_args()
+    ahn_map = DATA / ('ahn6' if args.ahn_bron == 'dataportaal' else 'ahn')
     tijden, info = {}, {}
     begin = time.perf_counter()
 
@@ -192,7 +203,7 @@ def main():
         info['luchtfoto'] = stap("download luchtfoto's (2026 en 2024, RGB en infrarood)", haal_luchtfotos)
         if not args.zonder_ahn:
             stap('download AHN', draai, 'download_ahn', 'download_ahn.py', '--gebied', GRENS, '--werkset', WERKSET,
-                 '--uitmap', DATA / 'ahn')
+                 '--uitmap', ahn_map, *(['--ahn-bron', 'dataportaal'] if args.ahn_bron == 'dataportaal' else []))
     downloads = round(time.perf_counter() - begin, 1)
 
     # Eigen uitvoer van een vorige meting opruimen (de scripts overschrijven niets).
@@ -206,7 +217,7 @@ def main():
     c.mkdir(parents=True, exist_ok=True)
 
     t_keten = time.perf_counter()
-    gs = ['groensignaal.py', WERKSET, '--gebied', GRENS, '--data', DATA, '--csv', c, '--opencv']
+    gs = ['groensignaal.py', WERKSET, '--gebied', GRENS, '--data', DATA, '--csv', c, '--opencv', '--ahn-map', ahn_map]
     stap('maak_meldingen', draai, 'maak_meldingen', 'maak_meldingen.py', WERKSET, '--gebied', GRENS,
          '--uitvoer', d / 'meldingen.geojson')
     stap('groensignaal 2026', draai, 'groensignaal_2026', *gs, '--uitvoer', d / 'meldingen_groen.geojson')
@@ -241,7 +252,10 @@ def main():
         'meldingen': m['score']['aantal_meldingen'], 'signalen': m['score']['aantal_signalen'],
         **info,
     }
-    (UIT / f'looptijden_{modus}.json').write_text(json.dumps(resultaat, indent=2, ensure_ascii=False), encoding='utf-8')
+    if args.niet_meten:
+        print(f'(--niet-meten: looptijden_{modus}.json niet overschreven)')
+    else:
+        (UIT / f'looptijden_{modus}.json').write_text(json.dumps(resultaat, indent=2, ensure_ascii=False), encoding='utf-8')
     print(f"\nKlaar ({modus}): {n} objecten, keten {keten} s ({resultaat['objecten_per_minuut_keten']}/min), "
           f"totaal {totaal} s; {m['score']['aantal_meldingen']} meldingen ({m['score']['aantal_signalen']} signalen)")
 
