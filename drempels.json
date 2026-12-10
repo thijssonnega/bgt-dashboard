@@ -129,5 +129,19 @@
     "schaduw_v": 60,
     "kaart_verandering": 0.1,
     "kaart_jaren": [2024, 2026]
+  },
+  "dashboard": {
+    "_toelichting": "Ronde 10 (10-12-2026). Alleen weergave: deze instellingen veranderen niets aan de drempels, de ID's, de berekeningen of welke signalen als melding tellen. voeg_samen.py zet ze in de metadata van de meldingenbestanden; het dashboard leest ze daar.",
+    "verbergen_in_dashboard": {
+      "waarde": ["groen_afgenomen", "groen_toegenomen", "groensignaal_tegenstrijdig", "randobject", "open_ruimte"],
+      "onderbouwing": {
+        "groen_afgenomen": "Minder groen is volgens de opdrachtgever geen BGT-mutatie (snoei, seizoen, schaduw); 12 van de 13 beoordeelde signalen groen afgenomen waren onterecht (beoordeling 07-12-2026). Telt sinds ronde 4 niet mee (ernst info).",
+        "groen_toegenomen": "Meer groen is volgens de opdrachtgever geen BGT-mutatie; ernst info, telt nooit mee.",
+        "groensignaal_tegenstrijdig": "Ernst info, telt nooit mee als melding.",
+        "randobject": "Komt alleen door de afbakening van het gebied (vlak raakt de rand van het testgebied), niet door een fout in de BGT.",
+        "open_ruimte": "Ingesloten open ruimte: ernst info, telt nooit mee als melding."
+      },
+      "status": "Alleen weergave. De signalen blijven in de data staan en worden nog steeds berekend."
+    }
   }
 }

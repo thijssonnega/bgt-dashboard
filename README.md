@@ -20,6 +20,8 @@ Het dashboard werkt in drie stappen:
 
 1. **Controleren.** De scripts bekijken alle 824 begroeide terreindelen in het testgebied. Ze controleren de BGT-gegevens zelf (bijvoorbeeld overlap en lege velden) en meten per vlak hoeveel groen er op de luchtfoto te zien is.
 2. **Signalen en meldingen.** Alles wat de controles vinden is een *signaal* (353 in totaal). Alleen signalen die echt iets betekenen tellen als *melding* (8 in het testgebied, 268 in de hele gemeente). Dat wordt bepaald met strengere drempels, een score per BGT-vlak en (sinds ronde 9) een infraroodcheck.
+
+**Wat het dashboard toont (sinds ronde 10).** Om het overzichtelijk te houden toont het dashboard alleen de soorten waar een melding uit kan komen: **mogelijk verhard of kaal**, **plus-kenmerk onbekend** en **klein vlak** (145 signalen in het testgebied). Vijf soorten worden niet getoond, ook niet met "Ook signalen tonen": groen afgenomen, groen toegenomen, groensignaal tegenstrijdig, randobject en ingesloten open ruimte. Ze blijven in de data staan en worden nog steeds berekend; welke soorten verborgen zijn, staat met onderbouwing in `drempels.json` (deel "dashboard", `verbergen_in_dashboard`). De zes **controles op de BGT-gegevens** (ongeldige geometrie, overlap, dubbele geometrie, dubbel lokaal_id, leeg basisveld, waarde buiten domein) staan in het filterpaneel in een eigen, ingeklapt blok. Vindt een van die controles iets, dan klapt het blok open en staat er bovenaan een rode waarschuwing.
 3. **Beoordelen.** In het dashboard staan de meldingen op de luchtfoto. Per melding kies je terecht, onterecht of onzeker en schrijf je een notitie. De beoordelingen kun je exporteren.
 
 Groen wordt gemeten op twee manieren:
@@ -31,7 +33,7 @@ Een vlak krijgt alleen een melding als **beide** minder dan 10% groen meten. Zo 
 **Infraroodcheck (sinds ronde 9, 10-12-2026).** Volgens de opdrachtgever is een vlak begroeid als het rood terugkomt op infrarood, ook als het op de kleurenfoto niet groen lijkt (droog gras, struiken, bomen zonder volledig blad). Daarom telt een melding "mogelijk verhard of kaal" niet als de **mediaan NDVI 2026** van het vlak boven **0,10** ligt. Het signaal blijft in de data, met als reden "begroeid volgens infrarood (mediaan NDVI x,xx)". Uitzondering: ligt meer dan de helft van het vlak in de schaduw (bestaand schaduwfilter, helderheid V < 60), dan geldt de check niet, omdat NDVI in schaduw onbetrouwbaar is. De melding blijft dan staan met "schaduw, NDVI onbetrouwbaar". Drempels: `NDVI_MEDIAAN_MAX` en `SCHADUW_MAX_AANDEEL` in `drempels.json` (deel "melding").
 
 Daarnaast toont het dashboard extra informatie die niet meetelt voor de melding:
-- **OpenCV**: groenherkenning op kleur, uit het onderzoek van Nick Melieste.
+- **OpenCV**: groenherkenning op kleur, uit het onderzoek van Nick Melieste (in het detailpaneel en als kaartlaag; het filtervinkje "Alleen meldingen die OpenCV bevestigt" is in ronde 10 weggehaald).
 - **AHN6**: hoogtedata (Dataportaal AHN, sinds ronde 9 in plaats van AHN4), om te zien of er begroeiing met hoogte staat.
 
 **Score per BGT-vlak.** Elk signaal heeft een ernst. Hoog telt voor 3 punten, midden voor 2, laag voor 1 en info voor 0. Een signaal telt als melding als het zelf de strengere drempels haalt, geen info is, en zijn vlak samen minimaal 2 punten haalt. Eén los laag-signaal geeft dus geen melding.
@@ -126,7 +128,8 @@ python bouw_dashboard.py --ahn-bron dataportaal
 Met `--ahn-bron dataportaal` gebruikt het dashboard AHN6 (zoals de huidige uitvoer); zonder die optie AHN4 van PDOK. De meldingen zijn in beide gevallen gelijk, want AHN is alleen informatie. De hele gemeente: `python meetronde_gemeente.py --ahn-bron dataportaal --niet-meten`. De oude uitvoer wordt eerst in `oud/` gezet. Ontbrekende luchtfoto's en AHN-bestanden worden gedownload; daarvoor is internet nodig.
 
 **In het dashboard:**
-- Standaard zie je alleen de 8 meldingen. Met het vinkje "Ook signalen tonen die niet als melding tellen" zie je alle 353 signalen, ook de meldingen die door de infraroodcheck zijn vervallen.
+- Standaard zie je alleen de 8 meldingen. Met het vinkje "Ook signalen tonen die niet als melding tellen" zie je de 145 signalen van de getoonde soorten, ook de meldingen die door de infraroodcheck zijn vervallen. De verborgen soorten (zie hoofdstuk 3) tellen niet mee in de lijst, de voortgang en de aantallen per soort.
+- De controles op de BGT-gegevens staan onder "Controles op BGT-gegevens" in het filterpaneel. Staat er bovenaan een rode waarschuwing, dan heeft een van die controles iets gevonden.
 - Klik op een melding voor de details: waarom hij meetelt, de score van het vlak, bij "mogelijk verhard of kaal" de mediaan NDVI 2026 en het aandeel schaduw, en de OpenCV- en AHN6-informatie.
 - Beoordelingen worden alleen in je eigen browser bewaard. **Exporteer ze** (onderaan, als CSV of JSON) voordat je de browser of computer wisselt. Met de knop "Importeren" zet je een JSON-export terug.
 

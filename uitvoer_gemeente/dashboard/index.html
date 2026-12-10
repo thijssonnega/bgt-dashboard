@@ -89,6 +89,12 @@
   #tegelmelding[hidden] { display: none; }
   .leaflet-container { font: inherit; }
   details.over { margin-top: 18px; }
+  /* Ronde 10: foutbalk en blok voor de controles op de BGT-gegevens */
+  .bgt-fout { margin: 10px 16px 0; padding: 10px 12px; border: 2px solid var(--bad); border-radius: var(--radius); background: var(--panel); font-size: 13px; }
+  .bgt-fout strong { color: var(--bad); }
+  details.controles { margin-top: 14px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius); }
+  details.controles.fout { border-color: var(--bad); }
+  details.controles summary { cursor: pointer; font-weight: 600; }
   .ocvblok { margin: 10px 0; padding: 8px 10px; border: 1px dashed var(--line); border-radius: var(--radius); }
   .ocvblok p.klein { margin: 4px 0 0; }
   details.over summary { cursor: pointer; font-weight: 600; }
@@ -109,6 +115,7 @@
       <h1>BGT-meldingen, Gemeente IJsselstein</h1>
       <p id="bronregel">Laden...</p>
     </header>
+    <div class="bgt-fout" id="bgt-fout" role="alert" hidden></div>
     <div class="waarschuwing" id="letop"></div>
     <nav class="tabs" role="tablist" aria-label="Weergave">
       <button role="tab" id="tab-filters" aria-controls="paneel-filters" aria-selected="true">Filters</button>
@@ -212,9 +219,14 @@
   let alle = [];          // alle features, gesorteerd
   const perId = new Map();
   // ookSignalen: ook signalen tonen die niet als melding tellen (regel B, zie voeg_samen.py). Standaard uit.
-  // alleenOcv: alleen signalen tonen waarvan opencv_oordeel "bevestigd" is (ronde 3, beta). Standaard uit.
   // Ronde 6: het AHN-vinkje (ronde 5) is weggehaald; AHN is alleen informatie voor de beoordelaar.
-  const state = { types: new Set(), ernsten: new Set(), status: 'alle', zoek: '', ookSignalen: false, alleenOcv: false };
+  const state = { types: new Set(), ernsten: new Set(), status: 'alle', zoek: '', ookSignalen: false };
+  // Ronde 10: de zes controles op de BGT-gegevens (maak_meldingen.py, ernst hoog) staan in het
+  // filterpaneel in een eigen blok, standaard ingeklapt; vindt er een iets, dan klapt het open.
+  const CONTROLES_BGT = ['ongeldige_geometrie', 'overlap', 'dubbele_geometrie', 'dubbel_lokaal_id', 'leeg_basisveld', 'waarde_buiten_domein'];
+  // Ronde 10: soorten die het dashboard niet toont (drempels.json -> dashboard.verbergen_in_dashboard,
+  // via de metadata). Ze blijven in de data en worden nog steeds berekend.
+  let verborgen = new Set(), nVerborgen = 0;
   const AHN_UITLEG = 'AHN is informatie voor de beoordeling en telt niet mee voor de melding.';
   // "2019-11-30 t/m 2022-03-25" -> "2019–2022"; onbekend blijft onbekend.
   const ahnJaren = (periode) => {
@@ -271,7 +283,6 @@
   const zichtbaar = (f, negeerStatus) => {
     const p = f.properties;
     if (!state.ookSignalen && !telt(f)) return false;
-    if (state.alleenOcv && p.opencv_oordeel !== 'bevestigd') return false;
     if (!state.types.has(p.type) || !state.ernsten.has(p.ernst)) return false;
     if (!negeerStatus && state.status !== 'alle' && statusVan(p.id) !== state.status) return false;
     if (state.zoek) {
@@ -489,26 +500,30 @@
     ookS.addEventListener('change', () => { state.ookSignalen = ookS.checked; herteken(); });
     paneel.append(el('label', { class: 'rij zonder', title: 'Signalen die de meldingsdrempels of de minimale score per vlak niet halen. Ze blijven te beoordelen.' },
       ookS, el('span', { text: 'Ook signalen tonen die niet als melding tellen' }), el('span')));
-    // Vinkje "Alleen meldingen die OpenCV bevestigt" (alleen als de data opencv_oordeel heeft)
-    if (alle.some((f) => f.properties.opencv_oordeel != null)) {
-      const alleenO = el('input', { type: 'checkbox', id: 'f-alleen-ocv', checked: state.alleenOcv });
-      alleenO.addEventListener('change', () => { state.alleenOcv = alleenO.checked; herteken(); });
-      const nBev = alle.filter((f) => telt(f) && f.properties.opencv_oordeel === 'bevestigd').length;
-      paneel.append(el('label', { class: 'rij zonder', title: OCV_UITLEG },
-        alleenO, el('span', { text: 'Alleen meldingen die OpenCV bevestigt (beta)' }), el('span', { class: 'aantal', text: String(nBev) })));
-    }
+    // Ronde 10: het vinkje "Alleen meldingen die OpenCV bevestigt (beta)" is weggehaald;
+    // het OpenCV-oordeel staat nog wel in het detailpaneel.
     paneel.append(el('p', { class: 'klein', text: 'Per soort: meldingen (signalen).' }));
-    Object.keys(typeInfo).forEach((t) => {
+    const rijType = (t) => {
       const n = aantalType(t), info = typeInfo[t];
       const nMeld = alle.filter((f) => f.properties.type === t && telt(f)).length;
       const cb = el('input', { type: 'checkbox', id: 'f-t-' + t, checked: state.types.has(t) });
       cb.addEventListener('change', () => { cb.checked ? state.types.add(t) : state.types.delete(t); herteken(); });
-      paneel.append(el('label', { class: 'rij' + (nMeld === 0 ? ' nul' : ''), title: info.uitleg || '' },
+      return el('label', { class: 'rij' + (nMeld === 0 ? ' nul' : ''), title: info.uitleg || '' },
         cb,
         el('span', { class: 'swatch', style: `border-color:${typeKleur[t]};background:${typeKleur[t]}66` }),
         el('span', { text: info.label }),
-        el('span', { class: 'aantal', text: `${nMeld} (${n})` })));
-    });
+        el('span', { class: 'aantal', text: `${nMeld} (${n})` }));
+    };
+    Object.keys(typeInfo).filter((t) => !CONTROLES_BGT.includes(t)).forEach((t) => paneel.append(rijType(t)));
+    // Controles op de BGT-gegevens: eigen blok, ingeklapt; open zodra een controle iets vindt.
+    const controles = CONTROLES_BGT.filter((t) => typeInfo[t]);
+    if (controles.length) {
+      const gevonden = controles.reduce((som, t) => som + aantalType(t), 0);
+      paneel.append(el('details', { class: 'controles' + (gevonden ? ' fout' : ''), open: gevonden > 0, id: 'f-controles' },
+        el('summary', { text: `Controles op BGT-gegevens: ${gevonden ? gevonden + ' gevonden' : 'niets gevonden'}` }),
+        el('p', { class: 'klein', text: 'Fouten in de BGT-gegevens zelf (geometrie, overlap, dubbele objecten, lege of ongeldige velden). Deze controles draaien altijd.' }),
+        controles.map(rijType)));
+    }
 
     paneel.append(el('h2', { text: 'Ernst' }));
     const rij = el('div', { class: 'ernstrij' });
@@ -545,6 +560,7 @@
     const sc = meta.score;
     over.append(
       el('p', { class: 'klein', text: meta.let_op || '' }),
+      verborgen.size ? el('p', { class: 'klein', text: `Niet getoond (${nVerborgen} signalen, wel berekend): ${[...verborgen].map((t) => ((meta.typen || {})[t] || {}).label || t).join(', ')}. Instelbaar in drempels.json (dashboard.verbergen_in_dashboard).` }) : null,
       el('p', { class: 'klein', text: `Drempels: klein vlak < ${d.klein_vlak_m2} m², overlap > ${d.overlap_m2} m².` }),
       sc ? el('p', { class: 'klein', text: `${sc.uitleg} Gewichten: ${Object.entries(sc.gewichten).map(([k, v]) => k + ' ' + v).join(', ')}; minimale score ${sc.minimum}; info telt ${sc.info_telt_mee ? 'wel' : 'niet'} mee. Strengere drempels voor een melding: ${Object.entries(sc.drempels_melding || {}).map(([k, v]) => k + ' ' + v).join(', ')}.` }) : null,
       el('p', { class: 'klein', text: 'Beoordelingen worden alleen in deze browser bewaard. Exporteer ze (onderaan) om ze te delen of als testset te gebruiken. Houd voorbeelden voor het kiezen van drempels gescheiden van locaties voor de eindtoets.' }));
@@ -576,7 +592,6 @@
     state.status = 'alle';
     state.zoek = '';
     state.ookSignalen = false;
-    state.alleenOcv = false;
     lagenState.vlakken = true;
     lagenState.meldingen = true;
     lagenState.ocv = false;
@@ -799,8 +814,13 @@
       vlakkenMeta.aantal_per_klasse = {};
       vlakkenData.features.forEach((f) => { const k = f.properties.klasse; vlakkenMeta.aantal_per_klasse[k] = (vlakkenMeta.aantal_per_klasse[k] || 0) + 1; });
     }
-    alle = json.features.slice();
-    const volgorde = Object.keys(meta.typen || {});
+    // Ronde 10: verborgen soorten tellen nergens mee (lijst, voortgang, aantallen, kaart). Ze staan
+    // wel in perId, zodat bestaande beoordelingen ervan bij export en import bewaard blijven.
+    verborgen = new Set((meta.dashboard && meta.dashboard.verbergen_in_dashboard) || []);
+    json.features.forEach((f) => perId.set(f.properties.id, f));
+    alle = json.features.filter((f) => !verborgen.has(f.properties.type));
+    nVerborgen = json.features.length - alle.length;
+    const volgorde = Object.keys(meta.typen || {}).filter((t) => !verborgen.has(t));
     // Soorten uit de metadata, aangevuld met soorten die alleen in de data voorkomen
     typeInfo = {};
     volgorde.forEach((t) => { typeInfo[t] = meta.typen[t]; });
@@ -810,12 +830,23 @@
     alle.sort((a, b) => (ERNST[a.properties.ernst] ?? 9) - (ERNST[b.properties.ernst] ?? 9)
       || typeVolgorde.indexOf(a.properties.type) - typeVolgorde.indexOf(b.properties.type)
       || a.properties.id.localeCompare(b.properties.id));
-    alle.forEach((f) => perId.set(f.properties.id, f));
     resetFilters();
 
     const gen = meta.gegenereerd_utc ? new Date(meta.gegenereerd_utc).toLocaleString('nl-NL') : '';
     $('bronregel').textContent = `${alle.filter(telt).length} meldingen (${alle.length} signalen) uit ${meta.aantal_objecten != null ? meta.aantal_objecten : '?'} objecten (${meta.bronbestand || 'onbekende bron'})${gen ? ', gegenereerd ' + gen : ''}`;
+    if (nVerborgen) $('bronregel').title = `${nVerborgen} signalen van verborgen soorten worden niet getoond (wel berekend).`;
     $('letop').textContent = meta.let_op || 'Een melding is een signaal en geen vastgestelde fout.';
+    // Ronde 10: duidelijke waarschuwing bovenaan als een controle op de BGT-gegevens iets vindt.
+    const fouten = alle.filter((f) => CONTROLES_BGT.includes(f.properties.type));
+    if (fouten.length) {
+      const per = {};
+      fouten.forEach((f) => { const t = f.properties.type; per[t] = (per[t] || 0) + 1; });
+      $('bgt-fout').replaceChildren(
+        el('strong', { text: `Let op: de controles op de BGT-gegevens vinden ${fouten.length} ${fouten.length === 1 ? 'fout' : 'fouten'}.` }),
+        el('div', { text: Object.entries(per).map(([t, n]) => `${(typeInfo[t] || {}).label || t}: ${n}`).join(' · ') }),
+        el('div', { class: 'klein', text: 'Zie het blok "Controles op BGT-gegevens" in het filterpaneel.' }));
+      $('bgt-fout').hidden = false;
+    }
     herteken({ zoom: true, vlakken: true });
     tekenDetail();
     if (!vlakkenData) bericht(`${VLAKKEN_URL} niet gevonden: alleen de meldingen worden getoond. Draai maak_meldingen.py opnieuw.`);
