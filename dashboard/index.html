@@ -131,7 +131,9 @@
       <button class="knop" id="exp-json" type="button">Beoordelingen (JSON)</button>
       <button class="knop" id="exp-csv" type="button">Beoordelingen (CSV)</button>
       <button class="knop" id="imp" type="button">Importeren</button>
-      <input id="imp-bestand" type="file" accept="application/json,.json" hidden>
+      <button class="knop" id="overnemen" type="button" hidden>Eerdere beoordelingen overnemen</button>
+      <input id="imp-bestand" type="file" accept="application/json,.json,text/csv,.csv" hidden>
+      <div id="opslagfout" role="alert" hidden><strong>Let op: deze browser bewaart je beoordelingen niet.</strong> Exporteer ze voordat je deze pagina sluit.</div>
       <div id="bericht" role="status" aria-live="polite"></div>
     </footer>
   </aside>
@@ -161,7 +163,12 @@
     'planten': '#de77ae', 'bodembedekkers': '#8e6bbf', 'struikrozen': '#d6604d',
     'plus onbekend': '#bdbdbd', 'grasland agrarisch': '#dfc27d', 'grasland overig': '#a6611a',
   };
-  const STORE_KEY = 'bgt-beoordelingen-v1';
+  // Ronde 11: elke werkset heeft een eigen opslagsleutel (OUDE_KEY + de sha256 van de BGT-data, zie start()).
+  // Testgebied en gemeente gebruiken dezelfde meldings-ID's voor andere vlakken; met één gedeelde sleutel
+  // kwamen beoordelingen bij het verkeerde vlak terecht. De oude opslag blijft staan (zie knop "overnemen").
+  const OUDE_KEY = 'bgt-beoordelingen-v1';
+  let storeKey = null;
+  const losKey = () => storeKey + ':niet-geplaatst';
   const NAAM_KEY = 'bgt-beoordelaar-v1';
   // Tegel-URL's van PDOK (EPSG:3857). Werkt de achtergrond niet? Vergelijk met de
   // WMTS-URL die in QGIS werkt en pas deze constanten aan.
@@ -204,12 +211,22 @@
   // Opslag in de browser. Kan leeg zijn of een fout geven (privevenster); dan blijft het in het geheugen.
   const geheugen = {};
   const opslag = {
-    lees(k) { try { const v = window.localStorage.getItem(k); return v == null ? geheugen[k] ?? null : v; } catch (e) { return geheugen[k] ?? null; } },
-    schrijf(k, v) { geheugen[k] = v; try { window.localStorage.setItem(k, v); } catch (e) { /* alleen geheugen */ } },
+    // Lukt bewaren niet (opslag vol of geblokkeerd), dan is het geheugen nieuwer dan de opslag.
+    mislukt: new Set(),
+    lees(k) {
+      if (opslag.mislukt.has(k)) return geheugen[k];
+      try { const v = window.localStorage.getItem(k); return v == null ? geheugen[k] ?? null : v; } catch (e) { return geheugen[k] ?? null; }
+    },
+    schrijf(k, v) { geheugen[k] = v; try { window.localStorage.setItem(k, v); opslag.mislukt.delete(k); } catch (e) { opslag.mislukt.add(k); } },
   };
   let beoordelingen = {};
-  try { beoordelingen = JSON.parse(opslag.lees(STORE_KEY) || '{}') || {}; } catch (e) { beoordelingen = {}; }
-  const bewaar = () => opslag.schrijf(STORE_KEY, JSON.stringify(beoordelingen));
+  const leesBeoordelingen = (sleutel) => { try { return JSON.parse(opslag.lees(sleutel) || '{}') || {}; } catch (e) { return {}; } };
+  const bewaar = () => {
+    if (!storeKey) return;
+    opslag.schrijf(losKey(), JSON.stringify(nietGeplaatst));
+    opslag.schrijf(storeKey, JSON.stringify(beoordelingen));
+    $('opslagfout').hidden = !opslag.mislukt.has(storeKey);
+  };
   const statusVan = (id) => (beoordelingen[id] && beoordelingen[id].status) || 'onbeoordeeld';
   const bericht = (t) => { $('bericht').textContent = t; };
 
@@ -217,6 +234,31 @@
   let data = null, meta = {}, typeInfo = {}, typeKleur = {};
   let alle = [];          // alle features, gesorteerd
   const perId = new Map();
+  // Ronde 12: ID's zijn volgnummers. Bij een nieuwe foto of andere drempels schuiven ze op en hoort
+  // hetzelfde ID bij een ander vlak. Daarom onthoudt een beoordeling ook soort en lokaal_id.
+  const perVlak = new Map();   // "soort|lokaal_id" -> ID, of null als het niet eenduidig is
+  let nietGeplaatst = {};      // beoordelingen waarvan het signaal er nu niet is; blijven bewaard en gaan mee in de export
+  const metVlak = (id, b) => { const p = perId.get(id).properties; return Object.assign({}, b, { type: p.type, lokaal_id: p.lokaal_id || null }); };
+  // Bij welk ID hoort deze beoordeling nu? null = het signaal is er niet (meer).
+  function zoekPlek(id, b) {
+    const f = perId.get(id);
+    if (b.type === undefined) return f ? id : null;   // van voor ronde 12: alleen het ID is bekend
+    if (f && f.properties.type === b.type && (f.properties.lokaal_id || null) === (b.lokaal_id || null)) return id;
+    return (b.lokaal_id && perVlak.get(`${b.type}|${b.lokaal_id}`)) || null;
+  }
+  const nieuwer = (a, b) => (a.tijd || '') > (b.tijd || '');
+  function laadBeoordelingen() {
+    const uit = {}, los = {};
+    let verplaatst = 0;
+    Object.entries(leesBeoordelingen(storeKey)).concat(Object.values(leesBeoordelingen(losKey())).map((b) => [b.id, b])).forEach(([id, b]) => {
+      const plek = zoekPlek(id, b);
+      if (!plek) { los[`${b.type}|${b.lokaal_id}|${id}`] = Object.assign({}, b, { id }); return; }
+      if (plek !== id) verplaatst++;
+      if (!uit[plek] || nieuwer(b, uit[plek])) { uit[plek] = metVlak(plek, b); delete uit[plek].id; }
+    });
+    beoordelingen = uit; nietGeplaatst = los;
+    return verplaatst;
+  }
   // ookSignalen: ook signalen tonen die niet als melding tellen (regel B, zie voeg_samen.py). Standaard uit.
   // Ronde 6: het AHN-vinkje (ronde 5) is weggehaald; AHN is alleen informatie voor de beoordelaar.
   const state = { types: new Set(), ernsten: new Set(), status: 'alle', zoek: '', ookSignalen: false };
@@ -511,12 +553,12 @@
     const over = el('details', { class: 'over' }, el('summary', { text: 'Over deze meldingen' }));
     const d = meta.drempels || {};
     const sc = meta.score;
-    over.append(
+    over.append(...[
       el('p', { class: 'klein', text: meta.let_op || '' }),
       verborgen.size ? el('p', { class: 'klein', text: `Niet getoond (${nVerborgen} signalen, wel berekend): ${[...verborgen].map((t) => ((meta.typen || {})[t] || {}).label || t).join(', ')}. Instelbaar in drempels.json (dashboard.verbergen_in_dashboard).` }) : null,
       el('p', { class: 'klein', text: `Drempels: klein vlak < ${d.klein_vlak_m2} m², overlap > ${d.overlap_m2} m².` }),
       sc ? el('p', { class: 'klein', text: `${sc.uitleg} Gewichten: ${Object.entries(sc.gewichten).map(([k, v]) => k + ' ' + v).join(', ')}; minimale score ${sc.minimum}; info telt ${sc.info_telt_mee ? 'wel' : 'niet'} mee. Strengere drempels voor een melding: ${Object.entries(sc.drempels_melding || {}).map(([k, v]) => k + ' ' + v).join(', ')}.` }) : null,
-      el('p', { class: 'klein', text: 'Beoordelingen worden alleen in deze browser bewaard. Exporteer ze (onderaan) om ze te delen of als testset te gebruiken. Houd voorbeelden voor het kiezen van drempels gescheiden van locaties voor de eindtoets.' }));
+      el('p', { class: 'klein', text: 'Beoordelingen worden alleen in deze browser bewaard. Exporteer ze (onderaan) om ze te delen of als testset te gebruiken. Houd voorbeelden voor het kiezen van drempels gescheiden van locaties voor de eindtoets.' })].filter(Boolean));
     paneel.append(over);
     if (actief && $(actief)) $(actief).focus();
   }
@@ -590,8 +632,9 @@
   }
 
   function zet(id, wijziging) {
+    laadBeoordelingen();   // eerst opnieuw lezen: een tweede tabblad kan intussen iets hebben bewaard
     const huidig = beoordelingen[id] || {};
-    const nieuw = Object.assign({}, huidig, wijziging, { tijd: new Date().toISOString(), door: opslag.lees(NAAM_KEY) || '' });
+    const nieuw = Object.assign({}, metVlak(id, huidig), wijziging, { tijd: new Date().toISOString(), door: opslag.lees(NAAM_KEY) || '' });
     if (!nieuw.status) { delete beoordelingen[id]; } else { beoordelingen[id] = nieuw; }
     bewaar();
   }
@@ -637,7 +680,8 @@
             })[p.infraroodcheck] || '' }),
             meta.infraroodcheck ? el('div', { class: 'klein', text:
               `Begroeid als de mediaan NDVI boven ${meta.infraroodcheck.ndvi_mediaan_max.toLocaleString('nl-NL', { minimumFractionDigits: 2 })} ligt; ` +
-              `geldt niet bij meer dan ${Math.round(meta.infraroodcheck.schaduw_max_aandeel * 100)}% schaduw.` }) : null),
+              `geldt niet bij meer dan ${Math.round(meta.infraroodcheck.schaduw_max_aandeel * 100)}% schaduw. ` +
+              'Deze grens is bepaald op de infraroodfoto van 2026 en geldt niet vanzelf voor een andere foto.' }) : null),
         ] : null,
         // Ronde 6: AHN is informatie voor de beoordelaar (geen filter), alleen bij mogelijk verhard of kaal.
         p.type === 'mogelijk_verhard' && p.ahn_oordeel != null ? [
@@ -701,9 +745,8 @@
   }
 
   // ---------- Export en import ----------
-  const records = () => Object.entries(beoordelingen).map(([id, b]) => {
-    const f = perId.get(id), p = f ? f.properties : {};
-    return { id, lokaal_id: p.lokaal_id || null, type: p.type || null, status: b.status, gebruik: b.gebruik || '', notitie: b.notitie || '', door: b.door || '', tijd: b.tijd || '' };
+  const records = () => Object.entries(beoordelingen).concat(Object.values(nietGeplaatst).map((b) => [b.id, b])).map(([id, b]) => {
+    return { id, lokaal_id: b.lokaal_id || null, type: b.type || null, status: b.status, gebruik: b.gebruik || '', notitie: b.notitie || '', door: b.door || '', tijd: b.tijd || '' };
   }).sort((a, c) => a.id.localeCompare(c.id));
 
   function download(naam, tekst, type) {
@@ -731,32 +774,94 @@
     download(`beoordelingen-${stempel()}.csv`, '﻿' + [kol.join(';')].concat(r.map((x) => kol.map((k) => cel(x[k])).join(';'))).join('\r\n'), 'text/csv;charset=utf-8');
     bericht(`${r.length} beoordelingen geëxporteerd.`);
   });
+  // Ronde 13: ook een CSV-export teruglezen. In een CSV staat niet uit welke werkset hij komt, dus een
+  // rij telt alleen als soort en lokaal_id erin staan; daarop wordt gekoppeld, nooit alleen op ID.
+  function leesCsv(tekst) {
+    tekst = tekst.replace(/^\uFEFF/, '');
+    const kop = tekst.split(/\r?\n/, 1)[0];
+    const scheiding = kop.includes(';') ? ';' : ',';   // Excel kan er komma's van maken
+    const rijen = [];
+    let rij = [], cel = '', inTekst = false;
+    for (let i = 0; i < tekst.length; i++) {
+      const c = tekst[i];
+      if (inTekst) {
+        if (c !== '"') cel += c;
+        else if (tekst[i + 1] === '"') { cel += '"'; i++; }
+        else inTekst = false;
+      } else if (c === '"') inTekst = true;
+      else if (c === scheiding) { rij.push(cel); cel = ''; }
+      else if (c === '\n') { rij.push(cel); rijen.push(rij); rij = []; cel = ''; }
+      else if (c !== '\r') cel += c;
+    }
+    if (cel || rij.length) { rij.push(cel); rijen.push(rij); }
+    const namen = (rijen.shift() || []).map((n) => n.trim().toLowerCase());
+    const mist = ['id', 'lokaal_id', 'type', 'status'].filter((n) => !namen.includes(n));
+    if (mist.length) throw new Error(`In de CSV ontbreekt de kolom ${mist.join(', ')}.`);
+    return rijen.filter((r) => r.some((v) => v.trim())).map((r) => {
+      const o = Object.fromEntries(namen.map((n, i) => [n, r[i] || '']));
+      ['id', 'lokaal_id', 'type', 'status'].forEach((n) => { o[n] = o[n].trim(); });
+      if (!/^\d{4}-\d\d-\d\dT/.test(o.tijd || '')) o.tijd = '';   // door Excel omgezet: dan niet vergelijkbaar
+      return o;
+    });
+  }
+  // Excel bewaart een CSV soms niet als UTF-8; dan zouden é en ë in notities stukgaan.
+  const leesTekst = async (bestand) => {
+    const ruw = await bestand.arrayBuffer();
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(ruw); } catch (e) { return new TextDecoder('windows-1252').decode(ruw); }
+  };
+
   $('imp').addEventListener('click', () => $('imp-bestand').click());
   $('imp-bestand').addEventListener('change', async (e) => {
     const bestand = e.target.files[0];
     e.target.value = '';
     if (!bestand) return;
     try {
-      const inhoud = JSON.parse(await bestand.text());
-      if (!inhoud.bron || !Array.isArray(inhoud.beoordelingen)) throw new Error('Geen geldig beoordelingenbestand.');
-      if (inhoud.bron.sha256_bronbestand !== meta.sha256_bronbestand) throw new Error('Dit bestand hoort bij een andere werkset; de meldings-ID\'s komen niet overeen.');
-      let nieuw = 0, bijgewerkt = 0;
+      const isCsv = /\.csv$/i.test(bestand.name);
+      const tekst = await leesTekst(bestand);
+      const inhoud = isCsv ? { beoordelingen: leesCsv(tekst) } : JSON.parse(tekst);
+      if (!isCsv && (!inhoud.bron || !Array.isArray(inhoud.beoordelingen))) throw new Error('Geen geldig beoordelingenbestand.');
+      if (!isCsv && inhoud.bron.sha256_bronbestand !== meta.sha256_bronbestand) throw new Error('Dit bestand hoort bij een andere werkset; de meldings-ID\'s komen niet overeen.');
+      let nieuw = 0, bijgewerkt = 0, overgeslagen = 0, ouder = 0;
+      laadBeoordelingen();
       inhoud.beoordelingen.forEach((r) => {
-        if (!perId.has(r.id) || !['terecht', 'onterecht', 'onzeker'].includes(r.status)) return;
-        const bestaand = beoordelingen[r.id];
+        // Ronde 12: niet blind op ID plaatsen, maar controleren op soort en lokaal_id.
+        const id = isCsv && !(r.lokaal_id && r.type) ? null : zoekPlek(r.id, r);
+        if (!id || !['terecht', 'onterecht', 'onzeker'].includes(r.status)) { overgeslagen++; return; }
+        const bestaand = beoordelingen[id];
         if (!bestaand) nieuw++;
-        else if ((r.tijd || '') > (bestaand.tijd || '')) bijgewerkt++;
-        else return;
-        beoordelingen[r.id] = { status: r.status, gebruik: r.gebruik || '', notitie: r.notitie || '', door: r.door || '', tijd: r.tijd || '' };
+        else if (nieuwer(r, bestaand)) bijgewerkt++;
+        else { ouder++; return; }
+        beoordelingen[id] = metVlak(id, { status: r.status, gebruik: r.gebruik || '', notitie: r.notitie || '', door: r.door || '', tijd: r.tijd || '' });
       });
       bewaar(); herteken(); tekenDetail();
-      bericht(`Geïmporteerd: ${nieuw} nieuw, ${bijgewerkt} bijgewerkt.`);
+      bericht(`Geïmporteerd: ${nieuw} nieuw, ${bijgewerkt} bijgewerkt.` + (overgeslagen ? ` ${overgeslagen} overgeslagen: geen passend signaal in dit dashboard.` : '') + (ouder ? ` ${ouder} had je hier al (niet overschreven).` : ''));
     } catch (err) { bericht('Importeren mislukt: ' + err.message); }
+  });
+
+  // ---------- Eerdere beoordelingen (van voor ronde 11) ----------
+  // De oude opslag was gedeeld door alle dashboards en bewaarde geen lokaal_id. Bij welk dashboard ze horen
+  // is dus niet te zien; daarom kiest de gebruiker zelf. Eerst uitleg, bij de tweede klik pas overnemen.
+  let overnemenZeker = false;
+  const oudeOverTeNemen = () => Object.entries(leesBeoordelingen(OUDE_KEY)).filter(([id, b]) => b && b.status && perId.has(id) && !beoordelingen[id]);
+  const toonOvernemen = () => { $('overnemen').hidden = !oudeOverTeNemen().length; };
+  $('overnemen').addEventListener('click', () => {
+    const oud = oudeOverTeNemen();
+    if (!overnemenZeker) {
+      overnemenZeker = true;
+      $('overnemen').textContent = `Ja, ${oud.length} overnemen`;
+      bericht(`Er staan ${oud.length} beoordelingen van voor ronde 11 in deze browser. Neem ze alleen over als je ze in dít dashboard (${meta.bronbestand || 'onbekende bron'}) hebt gemaakt; anders komen ze bij het verkeerde vlak.`);
+      return;
+    }
+    laadBeoordelingen();
+    oud.forEach(([id, b]) => { if (!beoordelingen[id]) beoordelingen[id] = metVlak(id, b); });
+    bewaar(); herteken(); tekenDetail(); toonOvernemen();
+    bericht(`${oud.length} eerdere beoordelingen overgenomen.`);
   });
 
   // ---------- Opstarten ----------
   function start(json, vlakken, ocv) {
     data = json; meta = json.metadata || {};
+    storeKey = `${OUDE_KEY}:${meta.sha256_bronbestand || meta.bronbestand || 'onbekend'}`;
     ocvData = ocv && ocv.vlakken && ocv.metadata ? ocv : null;
     // BGT-vlakken zijn optioneel: zonder bgt_vlakken.geojson werkt het dashboard met alleen meldingen
     vlakkenData = vlakken && Array.isArray(vlakken.features) ? vlakken : null;
@@ -769,7 +874,25 @@
     // Ronde 10: verborgen soorten tellen nergens mee (lijst, voortgang, aantallen, kaart). Ze staan
     // wel in perId, zodat bestaande beoordelingen ervan bij export en import bewaard blijven.
     verborgen = new Set((meta.dashboard && meta.dashboard.verbergen_in_dashboard) || []);
-    json.features.forEach((f) => perId.set(f.properties.id, f));
+    json.features.forEach((f) => {
+      const p = f.properties, vlak = `${p.type}|${p.lokaal_id}`;
+      perId.set(p.id, f);
+      if (p.lokaal_id) perVlak.set(vlak, perVlak.has(vlak) ? null : p.id);
+    });
+    const verplaatst = laadBeoordelingen();
+    const nLos = Object.keys(nietGeplaatst).length;
+    bewaar();
+    if (verplaatst || nLos) {
+      bericht([verplaatst ? `${verplaatst} beoordelingen horen nu bij een ander meldingsnummer en zijn meegegaan met hun vlak.` : '',
+        nLos ? `${nLos} beoordelingen horen bij een signaal dat er nu niet is; ze blijven bewaard en gaan mee in de export.` : ''].filter(Boolean).join(' '));
+    }
+    // Tweede tabblad met hetzelfde dashboard: wijzigingen daar meteen overnemen.
+    window.addEventListener('storage', (e) => {
+      if (e.key !== storeKey) return;
+      laadBeoordelingen();
+      herteken({ filtersBehouden: true });
+      if (!$('paneel-melding').contains(document.activeElement)) tekenDetail();
+    });
     alle = json.features.filter((f) => !verborgen.has(f.properties.type));
     nVerborgen = json.features.length - alle.length;
     const volgorde = Object.keys(meta.typen || {}).filter((t) => !verborgen.has(t));
@@ -801,6 +924,7 @@
     }
     herteken({ zoom: true, vlakken: true });
     tekenDetail();
+    toonOvernemen();
     if (!vlakkenData) bericht(`${VLAKKEN_URL} niet gevonden: alleen de meldingen worden getoond. Draai maak_meldingen.py opnieuw.`);
   }
 

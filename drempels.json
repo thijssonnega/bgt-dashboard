@@ -74,7 +74,7 @@
     },
     "NDVI_MEDIAAN_MAX": {
       "waarde": 0.1,
-      "onderbouwing": "Ronde 9 (10-12-2026). Een signaal 'mogelijk verhard of kaal' telt niet als melding als de mediaan NDVI 2026 van het vlak boven deze waarde ligt (reden: 'begroeid volgens infrarood'). Definitie van de opdrachtgever: een vlak is begroeid als het rood terugkomt op infrarood, ongeacht hoe het er op de kleurenfoto uitziet (droog gras, struiken, bomen zonder volledig blad). Getest op 50 beoordeelde meldingen (11 testgebied, 07-12; 39 steekproef gemeente, 10-12): van 54,3% naar 32,1% onterecht; 16 van 25 onterechte en 2 van 21 terechte (G-0433, G-0664) vallen weg. 0,10 is een van de vooraf gekozen waarden (0,10 / 0,12 / 0,15), niet gezocht op de uitkomst. Zie docs/proef_ndvi_meerjaren.md. De signaal-drempels en de ID's veranderen niet."
+      "onderbouwing": "Ronde 9 (10-12-2026). Een signaal 'mogelijk verhard of kaal' telt niet als melding als de mediaan NDVI 2026 van het vlak boven deze waarde ligt (reden: 'begroeid volgens infrarood'). Definitie van de opdrachtgever: een vlak is begroeid als het rood terugkomt op infrarood, ongeacht hoe het er op de kleurenfoto uitziet (droog gras, struiken, bomen zonder volledig blad). Getest op 50 beoordeelde meldingen (11 testgebied, 07-12; 39 steekproef gemeente, 10-12): van 54,3% naar 32,1% onterecht; 16 van 25 onterechte en 2 van 21 terechte (G-0433, G-0664) vallen weg. 0,10 is een van de vooraf gekozen waarden (0,10 / 0,12 / 0,15), niet gezocht op de uitkomst. Zie docs/proef_ndvi_meerjaren.md. De signaal-drempels en de ID's veranderen niet. Let op (ronde 11, 22-12-2026): deze grens hoort bij de infraroodfoto van 2026. In het testgebied is de mediane NDVI van bekende verharding op die foto 0,03 (lichte pixels) tot 0,27 (donkere pixels), op de foto van 2025 ongeveer -0,1. Bepaal en toets de grens daarom opnieuw bij een nieuwe foto."
     },
     "SCHADUW_MAX_AANDEEL": {
       "waarde": 0.5,
@@ -117,6 +117,10 @@
     "minimum": {
       "waarde": 2,
       "onderbouwing": "Een signaal telt als melding vanaf deze score op zijn vlak: één signaal met ernst hoog of midden, of twee met ernst laag op hetzelfde vlak. Eén laag signaal alleen is niet genoeg."
+    },
+    "telt_niet_mee": {
+      "waarde": ["plus_onbekend", "klein_vlak"],
+      "onderbouwing": "Ronde 13 (22-12-2026). Deze soorten gaan over de BGT-gegevens zelf (een ontbrekend kenmerk of een klein vlak), niet over een verandering buiten. Ze tellen niet als melding en niet in de score van het vlak, maar blijven als signaal in de data staan. In de gemeente waren het 28 van de 268 meldingen (23 en 5), in het testgebied 0."
     },
     "info_telt_mee": {
       "waarde": false,

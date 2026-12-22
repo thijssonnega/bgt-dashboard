@@ -1,5 +1,37 @@
 # Wijzigingen
 
+## Ronde 13 (22-12-2026): twee soorten alleen informatie, CSV importeren
+
+De NDVI-grens blijft 0,10.
+
+- **Plus-kenmerk onbekend en klein vlak tellen niet meer mee** als melding en niet in de score van het vlak. Ze gaan over de BGT-gegevens zelf, niet over een verandering buiten. Ze blijven als signaal in de data en zijn te zien met "Ook signalen tonen". Instelling: `score.telt_niet_mee` in `drempels.json`.
+- **CSV importeren.** Een geëxporteerde CSV kan nu terug in het dashboard, gekoppeld op soort en lokaal_id. Rijen zonder lokaal_id of zonder passend signaal worden overgeslagen en geteld.
+
+| | Testgebied | Gemeente |
+| --- | --- | --- |
+| Meldingen | 8 (gelijk) | 240 (was 268) |
+| Signalen in de data (gelijk) | 353 | 4.248 |
+
+Alle 240 meldingen zijn "mogelijk verhard of kaal" en waren al een melding. Weg zijn 23 keer plus-kenmerk onbekend en 5 keer klein vlak. ID's, lokaal_id's en geometrieën van alle signalen zijn vergeleken met `main` en gelijk. Alleen `voeg_samen.py` is opnieuw gedraaid, op de bestaande tussenbestanden.
+
+## Ronde 12 (22-12-2026): beoordelingen vast aan hun vlak, vorige uitvoer terug bij een fout
+
+De drempels, de ID's en de meldingen zijn niet veranderd (testgebied 8, gemeente 268).
+
+- **Beoordelingen volgen het vlak.** Een ID zoals G-0011 is een volgnummer. Bij een nieuwe foto of andere drempels schuiven de nummers op, en dan hoorde een oude beoordeling ineens bij een ander vlak. Een beoordeling bewaart nu ook de soort en het lokaal_id. Bij laden en importeren zoekt het dashboard daarmee het juiste signaal. Bestaat het signaal niet meer, dan blijft de beoordeling bewaard en gaat hij mee in de export.
+- **Niet te controleren:** signalen zonder lokaal_id (ingesloten open ruimte) en beoordelingen van voor deze ronde die alleen een ID hebben.
+- **Twee tabbladen** met hetzelfde dashboard overschrijven elkaars beoordelingen niet meer.
+- **Waarschuwing** als de browser niets kan bewaren (opslag vol of geblokkeerd). Eerst merkte je dat pas na het sluiten.
+- **`bouw_dashboard.py` zet de vorige uitvoer terug** als de keten halverwege stopt. Eerst bleef het dashboard dan leeg of half gebouwd achter en moest je zelf uit `oud/` terugkopiëren.
+
+## Ronde 11 (22-12-2026): aparte opslag, stoppen zonder infrarood, uitleg bij de NDVI-grens
+
+De drempels, de ID's en de meldingen zijn niet veranderd (testgebied 8, gemeente 268).
+
+- **Beoordelingen per dashboard apart.** Testgebied en gemeente bewaarden beoordelingen onder dezelfde sleutel, terwijl dezelfde ID's (353 stuks) bij andere vlakken horen. In dezelfde browser kwamen oordelen zo bij het verkeerde vlak. De sleutel bevat nu de sha256 van de BGT-werkset. De oude opslag wordt niet gewist; met de knop "Eerdere beoordelingen overnemen" zet je hem over naar het dashboard waar hij bij hoort. Aangepast in beide `index.html`-bestanden.
+- **Stoppen als de infraroodfoto ontbreekt.** `groensignaal.py` ging bij een mislukte download door op alleen de kleurenfoto, zonder infraroodcheck. Nu stopt het met een foutmelding. Bewust zonder infrarood draaien kan nog met `--zonder-cir`.
+- **NDVI-grens hoort bij de foto van 2026.** Dat staat nu in `drempels.json`, de README en het detailpaneel. Bij een nieuwe foto moet de grens opnieuw worden bepaald en getoetst.
+
 ## Ronde 10 (10-12-2026): dashboard eenvoudiger voor de gemeente
 
 Alleen weergave. De drempels, de ID's, de berekeningen en welke signalen als melding tellen zijn niet veranderd: alle features in de meldingenbestanden zijn gelijk (gecontroleerd tegen `main`); alleen de metadata heeft er het deel `dashboard` bij.
