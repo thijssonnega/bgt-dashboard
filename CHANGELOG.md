@@ -1,5 +1,15 @@
 # Wijzigingen
 
+## Ronde 12 (22-12-2026): beoordelingen vast aan hun vlak, vorige uitvoer terug bij een fout
+
+De drempels, de ID's en de meldingen zijn niet veranderd (testgebied 8, gemeente 268).
+
+- **Beoordelingen volgen het vlak.** Een ID zoals G-0011 is een volgnummer. Bij een nieuwe foto of andere drempels schuiven de nummers op, en dan hoorde een oude beoordeling ineens bij een ander vlak. Een beoordeling bewaart nu ook de soort en het lokaal_id. Bij laden en importeren zoekt het dashboard daarmee het juiste signaal. Bestaat het signaal niet meer, dan blijft de beoordeling bewaard en gaat hij mee in de export.
+- **Niet te controleren:** signalen zonder lokaal_id (ingesloten open ruimte) en beoordelingen van voor deze ronde die alleen een ID hebben.
+- **Twee tabbladen** met hetzelfde dashboard overschrijven elkaars beoordelingen niet meer.
+- **Waarschuwing** als de browser niets kan bewaren (opslag vol of geblokkeerd). Eerst merkte je dat pas na het sluiten.
+- **`bouw_dashboard.py` zet de vorige uitvoer terug** als de keten halverwege stopt. Eerst bleef het dashboard dan leeg of half gebouwd achter en moest je zelf uit `oud/` terugkopiëren.
+
 ## Ronde 11 (22-12-2026): aparte opslag, stoppen zonder infrarood, uitleg bij de NDVI-grens
 
 De drempels, de ID's en de meldingen zijn niet veranderd (testgebied 8, gemeente 268).

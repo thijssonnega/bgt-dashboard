@@ -71,6 +71,19 @@ def zet_opzij():
     return doel
 
 
+# Ronde 12: zet de vorige uitvoer terug als de keten halverwege stopt. Anders blijft
+# het dashboard leeg of half gebouwd achter. De nieuwe, onvolledige bestanden gaan weg.
+def zet_terug(bron):
+    for patroon in UITVOER:
+        for pad in MAP.glob(patroon):
+            pad.unlink()
+    terug = [p for p in sorted(bron.rglob('*')) if p.is_file()]
+    for pad in terug:
+        shutil.copy2(pad, MAP / pad.relative_to(bron))
+    print(f'\nDe keten is gestopt; {len(terug)} bestanden van de vorige uitvoer zijn teruggezet. '
+          'Het dashboard is dus niet veranderd.', flush=True)
+
+
 # Draait één script van de keten. Stopt alles als het script een fout geeft,
 # zodat je nooit een half gebouwd dashboard krijgt zonder het te merken.
 def draai(*argumenten):
@@ -78,8 +91,7 @@ def draai(*argumenten):
     print('\n>>> ' + ' '.join(opdracht[1:]), flush=True)
     resultaat = subprocess.run(opdracht, cwd=MAP)
     if resultaat.returncode != 0:
-        raise SystemExit(f'FOUT: {argumenten[0]} stopte met code {resultaat.returncode}. '
-                         'De vorige uitvoer staat in oud/.')
+        raise SystemExit(f'FOUT: {argumenten[0]} stopte met code {resultaat.returncode}.')
 
 
 def main():
@@ -112,20 +124,24 @@ def main():
         ahn_opties = ['--ahn-bron', 'dataportaal', '--uitmap', AHN_DATAPORTAAL_MAP]             + (['--ahn-lijsten', args.ahn_lijsten] if args.ahn_lijsten else [])
         ahn_map = ['--ahn-map', AHN_DATAPORTAAL_MAP]
     draai('download_ahn.py', *(['--ahn-versie', args.ahn_versie] if args.ahn_versie else []), *ahn_opties)
-    zet_opzij()
-    draai('maak_meldingen.py', WERKSET, '--uitvoer', 'dashboard/meldingen.geojson', *drempel_opties)
-    draai('groensignaal.py', WERKSET, '--uitvoer', 'dashboard/meldingen_groen.geojson', *opencv, *ahn_map, *drempel_opties)
-    for oud, nieuw in JAARPAREN:
-        draai('groensignaal.py', WERKSET, '--vergelijk', oud, nieuw, *opencv, *drempel_opties)
-    # OpenCV-waarden per vlak klaarzetten voor de kaartlaag in het dashboard
-    # (alleen met OpenCV; zonder toont het dashboard "geen OpenCV-data").
-    if not args.zonder_opencv:
-        draai('maak_opencv_laag.py', *drempel_opties)
-    draai('voeg_samen.py', 'dashboard/meldingen.geojson', 'dashboard/meldingen_groen.geojson',
-          '--uitvoer', 'dashboard/meldingen_alle.geojson', *info, *drempel_opties)
-    draai('voeg_samen.py', 'dashboard/meldingen_alle.geojson', 'dashboard/meldingen_groen_verschil_2024_2026.geojson',
-          '--vervang-typen', 'typen_verschil_algemeen.json', '--uitvoer', 'dashboard/meldingen_alle_v3.geojson',
-          *info, *drempel_opties)
+    vorige = zet_opzij()
+    try:
+        draai('maak_meldingen.py', WERKSET, '--uitvoer', 'dashboard/meldingen.geojson', *drempel_opties)
+        draai('groensignaal.py', WERKSET, '--uitvoer', 'dashboard/meldingen_groen.geojson', *opencv, *ahn_map, *drempel_opties)
+        for oud, nieuw in JAARPAREN:
+            draai('groensignaal.py', WERKSET, '--vergelijk', oud, nieuw, *opencv, *drempel_opties)
+        # OpenCV-waarden per vlak klaarzetten voor de kaartlaag in het dashboard
+        # (alleen met OpenCV; zonder toont het dashboard "geen OpenCV-data").
+        if not args.zonder_opencv:
+            draai('maak_opencv_laag.py', *drempel_opties)
+        draai('voeg_samen.py', 'dashboard/meldingen.geojson', 'dashboard/meldingen_groen.geojson',
+              '--uitvoer', 'dashboard/meldingen_alle.geojson', *info, *drempel_opties)
+        draai('voeg_samen.py', 'dashboard/meldingen_alle.geojson', 'dashboard/meldingen_groen_verschil_2024_2026.geojson',
+              '--vervang-typen', 'typen_verschil_algemeen.json', '--uitvoer', 'dashboard/meldingen_alle_v3.geojson',
+              *info, *drempel_opties)
+    except BaseException:   # ook bij Ctrl+C
+        zet_terug(vorige)
+        raise
 
     # Eindoverzicht uit het bestand dat het dashboard laadt.
     m = json.loads((MAP / 'dashboard/meldingen_alle_v3.geojson').read_text(encoding='utf-8'))['metadata']
