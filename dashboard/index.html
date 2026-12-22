@@ -131,6 +131,7 @@
       <button class="knop" id="exp-json" type="button">Beoordelingen (JSON)</button>
       <button class="knop" id="exp-csv" type="button">Beoordelingen (CSV)</button>
       <button class="knop" id="imp" type="button">Importeren</button>
+      <button class="knop" id="overnemen" type="button" hidden>Eerdere beoordelingen overnemen</button>
       <input id="imp-bestand" type="file" accept="application/json,.json" hidden>
       <div id="bericht" role="status" aria-live="polite"></div>
     </footer>
@@ -161,7 +162,11 @@
     'planten': '#de77ae', 'bodembedekkers': '#8e6bbf', 'struikrozen': '#d6604d',
     'plus onbekend': '#bdbdbd', 'grasland agrarisch': '#dfc27d', 'grasland overig': '#a6611a',
   };
-  const STORE_KEY = 'bgt-beoordelingen-v1';
+  // Ronde 11: elke werkset heeft een eigen opslagsleutel (OUDE_KEY + de sha256 van de BGT-data, zie start()).
+  // Testgebied en gemeente gebruiken dezelfde meldings-ID's voor andere vlakken; met één gedeelde sleutel
+  // kwamen beoordelingen bij het verkeerde vlak terecht. De oude opslag blijft staan (zie knop "overnemen").
+  const OUDE_KEY = 'bgt-beoordelingen-v1';
+  let storeKey = null;
   const NAAM_KEY = 'bgt-beoordelaar-v1';
   // Tegel-URL's van PDOK (EPSG:3857). Werkt de achtergrond niet? Vergelijk met de
   // WMTS-URL die in QGIS werkt en pas deze constanten aan.
@@ -208,8 +213,8 @@
     schrijf(k, v) { geheugen[k] = v; try { window.localStorage.setItem(k, v); } catch (e) { /* alleen geheugen */ } },
   };
   let beoordelingen = {};
-  try { beoordelingen = JSON.parse(opslag.lees(STORE_KEY) || '{}') || {}; } catch (e) { beoordelingen = {}; }
-  const bewaar = () => opslag.schrijf(STORE_KEY, JSON.stringify(beoordelingen));
+  const leesBeoordelingen = (sleutel) => { try { return JSON.parse(opslag.lees(sleutel) || '{}') || {}; } catch (e) { return {}; } };
+  const bewaar = () => { if (storeKey) opslag.schrijf(storeKey, JSON.stringify(beoordelingen)); };
   const statusVan = (id) => (beoordelingen[id] && beoordelingen[id].status) || 'onbeoordeeld';
   const bericht = (t) => { $('bericht').textContent = t; };
 
@@ -637,7 +642,8 @@
             })[p.infraroodcheck] || '' }),
             meta.infraroodcheck ? el('div', { class: 'klein', text:
               `Begroeid als de mediaan NDVI boven ${meta.infraroodcheck.ndvi_mediaan_max.toLocaleString('nl-NL', { minimumFractionDigits: 2 })} ligt; ` +
-              `geldt niet bij meer dan ${Math.round(meta.infraroodcheck.schaduw_max_aandeel * 100)}% schaduw.` }) : null),
+              `geldt niet bij meer dan ${Math.round(meta.infraroodcheck.schaduw_max_aandeel * 100)}% schaduw. ` +
+              'Deze grens is bepaald op de infraroodfoto van 2026 en geldt niet vanzelf voor een andere foto.' }) : null),
         ] : null,
         // Ronde 6: AHN is informatie voor de beoordelaar (geen filter), alleen bij mogelijk verhard of kaal.
         p.type === 'mogelijk_verhard' && p.ahn_oordeel != null ? [
@@ -754,9 +760,30 @@
     } catch (err) { bericht('Importeren mislukt: ' + err.message); }
   });
 
+  // ---------- Eerdere beoordelingen (van voor ronde 11) ----------
+  // De oude opslag was gedeeld door alle dashboards en bewaarde geen lokaal_id. Bij welk dashboard ze horen
+  // is dus niet te zien; daarom kiest de gebruiker zelf. Eerst uitleg, bij de tweede klik pas overnemen.
+  let overnemenZeker = false;
+  const oudeOverTeNemen = () => Object.entries(leesBeoordelingen(OUDE_KEY)).filter(([id, b]) => b && b.status && perId.has(id) && !beoordelingen[id]);
+  const toonOvernemen = () => { $('overnemen').hidden = !oudeOverTeNemen().length; };
+  $('overnemen').addEventListener('click', () => {
+    const oud = oudeOverTeNemen();
+    if (!overnemenZeker) {
+      overnemenZeker = true;
+      $('overnemen').textContent = `Ja, ${oud.length} overnemen`;
+      bericht(`Er staan ${oud.length} beoordelingen van voor ronde 11 in deze browser. Neem ze alleen over als je ze in dít dashboard (${meta.bronbestand || 'onbekende bron'}) hebt gemaakt; anders komen ze bij het verkeerde vlak.`);
+      return;
+    }
+    oud.forEach(([id, b]) => { beoordelingen[id] = b; });
+    bewaar(); herteken(); tekenDetail(); toonOvernemen();
+    bericht(`${oud.length} eerdere beoordelingen overgenomen.`);
+  });
+
   // ---------- Opstarten ----------
   function start(json, vlakken, ocv) {
     data = json; meta = json.metadata || {};
+    storeKey = `${OUDE_KEY}:${meta.sha256_bronbestand || meta.bronbestand || 'onbekend'}`;
+    beoordelingen = leesBeoordelingen(storeKey);
     ocvData = ocv && ocv.vlakken && ocv.metadata ? ocv : null;
     // BGT-vlakken zijn optioneel: zonder bgt_vlakken.geojson werkt het dashboard met alleen meldingen
     vlakkenData = vlakken && Array.isArray(vlakken.features) ? vlakken : null;
@@ -801,6 +828,7 @@
     }
     herteken({ zoom: true, vlakken: true });
     tekenDetail();
+    toonOvernemen();
     if (!vlakkenData) bericht(`${VLAKKEN_URL} niet gevonden: alleen de meldingen worden getoond. Draai maak_meldingen.py opnieuw.`);
   }
 

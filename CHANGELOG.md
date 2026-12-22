@@ -1,5 +1,13 @@
 # Wijzigingen
 
+## Ronde 11 (22-12-2026): aparte opslag, stoppen zonder infrarood, uitleg bij de NDVI-grens
+
+De drempels, de ID's en de meldingen zijn niet veranderd (testgebied 8, gemeente 268).
+
+- **Beoordelingen per dashboard apart.** Testgebied en gemeente bewaarden beoordelingen onder dezelfde sleutel, terwijl dezelfde ID's (353 stuks) bij andere vlakken horen. In dezelfde browser kwamen oordelen zo bij het verkeerde vlak. De sleutel bevat nu de sha256 van de BGT-werkset. De oude opslag wordt niet gewist; met de knop "Eerdere beoordelingen overnemen" zet je hem over naar het dashboard waar hij bij hoort. Aangepast in beide `index.html`-bestanden.
+- **Stoppen als de infraroodfoto ontbreekt.** `groensignaal.py` ging bij een mislukte download door op alleen de kleurenfoto, zonder infraroodcheck. Nu stopt het met een foutmelding. Bewust zonder infrarood draaien kan nog met `--zonder-cir`.
+- **NDVI-grens hoort bij de foto van 2026.** Dat staat nu in `drempels.json`, de README en het detailpaneel. Bij een nieuwe foto moet de grens opnieuw worden bepaald en getoetst.
+
 ## Ronde 10 (10-12-2026): dashboard eenvoudiger voor de gemeente
 
 Alleen weergave. De drempels, de ID's, de berekeningen en welke signalen als melding tellen zijn niet veranderd: alle features in de meldingenbestanden zijn gelijk (gecontroleerd tegen `main`); alleen de metadata heeft er het deel `dashboard` bij.

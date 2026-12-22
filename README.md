@@ -32,6 +32,8 @@ Een vlak krijgt alleen een melding als **beide** minder dan 10% groen meten. Zo 
 
 **Infraroodcheck (sinds ronde 9, 10-12-2026).** Volgens de opdrachtgever is een vlak begroeid als het rood terugkomt op infrarood, ook als het op de kleurenfoto niet groen lijkt (droog gras, struiken, bomen zonder volledig blad). Daarom telt een melding "mogelijk verhard of kaal" niet als de **mediaan NDVI 2026** van het vlak boven **0,10** ligt. Het signaal blijft in de data, met als reden "begroeid volgens infrarood (mediaan NDVI x,xx)". Uitzondering: ligt meer dan de helft van het vlak in de schaduw (bestaand schaduwfilter, helderheid V < 60), dan geldt de check niet, omdat NDVI in schaduw onbetrouwbaar is. De melding blijft dan staan met "schaduw, NDVI onbetrouwbaar". Drempels: `NDVI_MEDIAAN_MAX` en `SCHADUW_MAX_AANDEEL` in `drempels.json` (deel "melding").
 
+**Let op bij een nieuwe luchtfoto:** de grens van 0,10 is bepaald op de infraroodfoto van 2026. Bekende verharding in het testgebied heeft op die foto een NDVI van 0,03 tot 0,27 en op de foto van 2025 ongeveer -0,1. Bepaal en toets de grens dus opnieuw als er een nieuwe foto komt.
+
 Daarnaast toont het dashboard extra informatie die niet meetelt voor de melding:
 - **OpenCV**: groenherkenning op kleur, uit het onderzoek van Nick Melieste (alleen als informatie in het detailpaneel; het filtervinkje "Alleen meldingen die OpenCV bevestigt" en de kaartlaag "Groen volgens OpenCV" zijn in ronde 10 weggehaald).
 - **AHN6**: hoogtedata (Dataportaal AHN, sinds ronde 9 in plaats van AHN4), om te zien of er begroeiing met hoogte staat.
@@ -132,7 +134,7 @@ Met `--ahn-bron dataportaal` gebruikt het dashboard AHN6 (zoals de huidige uitvo
 - Meldingen en signalen worden altijd alleen omlijnd getekend (geen vulling), zodat de luchtfoto eronder zichtbaar blijft. Je kunt binnen de omlijning klikken.
 - De controles op de BGT-gegevens staan onder "Controles op BGT-gegevens" in het filterpaneel. Staat er bovenaan een rode waarschuwing, dan heeft een van die controles iets gevonden.
 - Klik op een melding voor de details: waarom hij meetelt, de score van het vlak, bij "mogelijk verhard of kaal" de mediaan NDVI 2026 en het aandeel schaduw, en de OpenCV- en AHN6-informatie.
-- Beoordelingen worden alleen in je eigen browser bewaard. **Exporteer ze** (onderaan, als CSV of JSON) voordat je de browser of computer wisselt. Met de knop "Importeren" zet je een JSON-export terug.
+- Beoordelingen worden alleen in je eigen browser bewaard. **Exporteer ze** (onderaan, als CSV of JSON) voordat je de browser of computer wisselt. Met de knop "Importeren" zet je een JSON-export terug. Het testgebied en de gemeente bewaren hun beoordelingen apart (sinds ronde 11). Staan er nog beoordelingen van daarvoor in je browser, dan verschijnt onderaan de knop "Eerdere beoordelingen overnemen".
 
 **Drempels aanpassen:** pas alleen het deel "melding" in `drempels.json` aan als je meer of minder meldingen wilt. Het deel "signaal" bepaalt de ID's; als je dat verandert, kloppen oude beoordelingen niet meer. Eén keer iets uitproberen zonder het bestand te veranderen kan met `python bouw_dashboard.py --drempel NAAM=WAARDE`.
 

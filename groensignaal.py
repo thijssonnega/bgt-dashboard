@@ -1453,7 +1453,7 @@ def main():
     parser.add_argument('--gebied', default=None,
                         help='GeoJSON met de gemeentegrens (meetronde gemeente): raster over de gemeente, '
                              'opgeslagen als tegels met .vrt. Standaard het testgebied.')
-    parser.add_argument('--zonder-cir', action='store_true', help='alleen RGB gebruiken')
+    parser.add_argument('--zonder-cir', action='store_true', help='alleen RGB gebruiken (geen infraroodcheck, dus meer onterechte meldingen)')
     # AHN6-proef: AHN uit een andere map (bijv. data/ahn6 van download_ahn.py --ahn-bron dataportaal).
     parser.add_argument('--ahn-map', default=None,
                         help='map met de AHN-bestanden en ahn_info.json (standaard <--data>/ahn)')
@@ -1487,12 +1487,15 @@ def main():
     rgb_pad, rgb_info = download('rgb', args.data)
     cir_pad, cir_info = (None, None)
     if not args.zonder_cir:
-        # Lukt de infraroodfoto niet, dan gaan we door met alleen de kleurenfoto,
-        # in plaats van helemaal te stoppen.
+        # Ronde 11: lukt de infraroodfoto niet, dan stoppen we. Alleen op de kleurenfoto
+        # vervalt de infraroodcheck van ronde 9 en komen er ongemerkt te veel meldingen.
+        # Bewust zonder infrarood draaien kan nog met --zonder-cir.
         try:
             cir_pad, cir_info = download('cir', args.data)
         except RuntimeError as e:
-            print(f'  LET OP: infrarood niet gelukt, verder met alleen RGB.\n  {e}')
+            raise SystemExit(f'FOUT: de infraroodfoto van {JAAR} is niet opgehaald, dus er zijn geen meldingen gemaakt.\n  {e}\n'
+                             'Probeer het later opnieuw. Bewust alleen op de kleurenfoto draaien kan met --zonder-cir; '
+                             'dan is er geen infraroodcheck en zijn er meer onterechte meldingen.')
     met_cir = cir_pad is not None
     # De lange lijst webadressen laten we weg uit de metadata van de meldingen;
     # die staat al in het .json-bestand naast de foto.
