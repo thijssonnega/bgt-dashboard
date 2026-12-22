@@ -1,5 +1,19 @@
 # Wijzigingen
 
+## Ronde 13 (22-12-2026): twee soorten alleen informatie, CSV importeren
+
+De NDVI-grens blijft 0,10.
+
+- **Plus-kenmerk onbekend en klein vlak tellen niet meer mee** als melding en niet in de score van het vlak. Ze gaan over de BGT-gegevens zelf, niet over een verandering buiten. Ze blijven als signaal in de data en zijn te zien met "Ook signalen tonen". Instelling: `score.telt_niet_mee` in `drempels.json`.
+- **CSV importeren.** Een geëxporteerde CSV kan nu terug in het dashboard, gekoppeld op soort en lokaal_id. Rijen zonder lokaal_id of zonder passend signaal worden overgeslagen en geteld.
+
+| | Testgebied | Gemeente |
+| --- | --- | --- |
+| Meldingen | 8 (gelijk) | 240 (was 268) |
+| Signalen in de data (gelijk) | 353 | 4.248 |
+
+Alle 240 meldingen zijn "mogelijk verhard of kaal" en waren al een melding. Weg zijn 23 keer plus-kenmerk onbekend en 5 keer klein vlak. ID's, lokaal_id's en geometrieën van alle signalen zijn vergeleken met `main` en gelijk. Alleen `voeg_samen.py` is opnieuw gedraaid, op de bestaande tussenbestanden.
+
 ## Ronde 12 (22-12-2026): beoordelingen vast aan hun vlak, vorige uitvoer terug bij een fout
 
 De drempels, de ID's en de meldingen zijn niet veranderd (testgebied 8, gemeente 268).

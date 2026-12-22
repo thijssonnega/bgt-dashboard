@@ -132,7 +132,7 @@
       <button class="knop" id="exp-csv" type="button">Beoordelingen (CSV)</button>
       <button class="knop" id="imp" type="button">Importeren</button>
       <button class="knop" id="overnemen" type="button" hidden>Eerdere beoordelingen overnemen</button>
-      <input id="imp-bestand" type="file" accept="application/json,.json" hidden>
+      <input id="imp-bestand" type="file" accept="application/json,.json,text/csv,.csv" hidden>
       <div id="opslagfout" role="alert" hidden><strong>Let op: deze browser bewaart je beoordelingen niet.</strong> Exporteer ze voordat je deze pagina sluit.</div>
       <div id="bericht" role="status" aria-live="polite"></div>
     </footer>
@@ -774,29 +774,67 @@
     download(`beoordelingen-${stempel()}.csv`, '﻿' + [kol.join(';')].concat(r.map((x) => kol.map((k) => cel(x[k])).join(';'))).join('\r\n'), 'text/csv;charset=utf-8');
     bericht(`${r.length} beoordelingen geëxporteerd.`);
   });
+  // Ronde 13: ook een CSV-export teruglezen. In een CSV staat niet uit welke werkset hij komt, dus een
+  // rij telt alleen als soort en lokaal_id erin staan; daarop wordt gekoppeld, nooit alleen op ID.
+  function leesCsv(tekst) {
+    tekst = tekst.replace(/^\uFEFF/, '');
+    const kop = tekst.split(/\r?\n/, 1)[0];
+    const scheiding = kop.includes(';') ? ';' : ',';   // Excel kan er komma's van maken
+    const rijen = [];
+    let rij = [], cel = '', inTekst = false;
+    for (let i = 0; i < tekst.length; i++) {
+      const c = tekst[i];
+      if (inTekst) {
+        if (c !== '"') cel += c;
+        else if (tekst[i + 1] === '"') { cel += '"'; i++; }
+        else inTekst = false;
+      } else if (c === '"') inTekst = true;
+      else if (c === scheiding) { rij.push(cel); cel = ''; }
+      else if (c === '\n') { rij.push(cel); rijen.push(rij); rij = []; cel = ''; }
+      else if (c !== '\r') cel += c;
+    }
+    if (cel || rij.length) { rij.push(cel); rijen.push(rij); }
+    const namen = (rijen.shift() || []).map((n) => n.trim().toLowerCase());
+    const mist = ['id', 'lokaal_id', 'type', 'status'].filter((n) => !namen.includes(n));
+    if (mist.length) throw new Error(`In de CSV ontbreekt de kolom ${mist.join(', ')}.`);
+    return rijen.filter((r) => r.some((v) => v.trim())).map((r) => {
+      const o = Object.fromEntries(namen.map((n, i) => [n, r[i] || '']));
+      ['id', 'lokaal_id', 'type', 'status'].forEach((n) => { o[n] = o[n].trim(); });
+      if (!/^\d{4}-\d\d-\d\dT/.test(o.tijd || '')) o.tijd = '';   // door Excel omgezet: dan niet vergelijkbaar
+      return o;
+    });
+  }
+  // Excel bewaart een CSV soms niet als UTF-8; dan zouden é en ë in notities stukgaan.
+  const leesTekst = async (bestand) => {
+    const ruw = await bestand.arrayBuffer();
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(ruw); } catch (e) { return new TextDecoder('windows-1252').decode(ruw); }
+  };
+
   $('imp').addEventListener('click', () => $('imp-bestand').click());
   $('imp-bestand').addEventListener('change', async (e) => {
     const bestand = e.target.files[0];
     e.target.value = '';
     if (!bestand) return;
     try {
-      const inhoud = JSON.parse(await bestand.text());
-      if (!inhoud.bron || !Array.isArray(inhoud.beoordelingen)) throw new Error('Geen geldig beoordelingenbestand.');
-      if (inhoud.bron.sha256_bronbestand !== meta.sha256_bronbestand) throw new Error('Dit bestand hoort bij een andere werkset; de meldings-ID\'s komen niet overeen.');
-      let nieuw = 0, bijgewerkt = 0, overgeslagen = 0;
+      const isCsv = /\.csv$/i.test(bestand.name);
+      const tekst = await leesTekst(bestand);
+      const inhoud = isCsv ? { beoordelingen: leesCsv(tekst) } : JSON.parse(tekst);
+      if (!isCsv && (!inhoud.bron || !Array.isArray(inhoud.beoordelingen))) throw new Error('Geen geldig beoordelingenbestand.');
+      if (!isCsv && inhoud.bron.sha256_bronbestand !== meta.sha256_bronbestand) throw new Error('Dit bestand hoort bij een andere werkset; de meldings-ID\'s komen niet overeen.');
+      let nieuw = 0, bijgewerkt = 0, overgeslagen = 0, ouder = 0;
       laadBeoordelingen();
       inhoud.beoordelingen.forEach((r) => {
         // Ronde 12: niet blind op ID plaatsen, maar controleren op soort en lokaal_id.
-        const id = zoekPlek(r.id, r);
+        const id = isCsv && !(r.lokaal_id && r.type) ? null : zoekPlek(r.id, r);
         if (!id || !['terecht', 'onterecht', 'onzeker'].includes(r.status)) { overgeslagen++; return; }
         const bestaand = beoordelingen[id];
         if (!bestaand) nieuw++;
         else if (nieuwer(r, bestaand)) bijgewerkt++;
-        else return;
+        else { ouder++; return; }
         beoordelingen[id] = metVlak(id, { status: r.status, gebruik: r.gebruik || '', notitie: r.notitie || '', door: r.door || '', tijd: r.tijd || '' });
       });
       bewaar(); herteken(); tekenDetail();
-      bericht(`Geïmporteerd: ${nieuw} nieuw, ${bijgewerkt} bijgewerkt.` + (overgeslagen ? ` ${overgeslagen} overgeslagen: het signaal bestaat hier niet (meer).` : ''));
+      bericht(`Geïmporteerd: ${nieuw} nieuw, ${bijgewerkt} bijgewerkt.` + (overgeslagen ? ` ${overgeslagen} overgeslagen: geen passend signaal in dit dashboard.` : '') + (ouder ? ` ${ouder} had je hier al (niet overschreven).` : ''));
     } catch (err) { bericht('Importeren mislukt: ' + err.message); }
   });
 

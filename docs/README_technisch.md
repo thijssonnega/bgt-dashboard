@@ -122,6 +122,8 @@ Alle drempels staan in `drempels.json`, met de onderbouwing erbij. Per keer over
 2. `voeg_samen.py` telt per BGT-vlak (lokaal_id) de gewichten op van alle signalen die de meldingsdrempels halen, **over alle samengevoegde bestanden samen**: hoog 3, midden 2, laag 1, info 0. Dat is `score_vlak`.
 3. Een signaal telt als melding (`telt_als_melding`) als het zelf de meldingsdrempels haalt, het geen info is, en de score van zijn vlak **minstens 2** is.
 
+**Sinds ronde 13 (22-12-2026)** zijn plus-kenmerk onbekend en klein vlak alleen informatie (`score.telt_niet_mee` in `drempels.json`): ze tellen nooit als melding en wegen niet mee in de score. De uitleg hieronder beschrijft de regel van daarvoor.
+
 Zo geeft één los laag-signaal geen melding, maar één midden- of hoog-signaal wel, en twee laag-signalen op hetzelfde vlak ook. Voorbeeld: M-0005 (plus-kenmerk onbekend, laag, 1) telde in ronde 1–3 mee, omdat X-0001 (groen afgenomen, toen midden, 2) op hetzelfde vlak lag: score 3. Sinds groen afgenomen info is (gewicht 0), is de score van dat vlak 1 en telt M-0005 niet meer. In `reden_melding` staat bij elk signaal waarom het wel of niet meetelt.
 
 - **Groen afgenomen** heeft sinds ronde 4 ernst **info** (ronde 1–3: midden, daarvoor laag). Het telt dus niet meer als melding en draagt niet meer bij aan de score van een vlak.
@@ -277,7 +279,7 @@ Dat zijn 808 groenvoorzieningen en 16 graslandvlakken, samen 824. Elke soort kun
 - **Lijst**: alle zichtbare meldingen. Klik om naar het vlak te zoomen.
 - **Melding**: details, drie beoordelingsknoppen, notitie en "Volgende onbeoordeelde". Kies ook of een locatie een *voorbeeld* is (om drempels te kiezen) of een *toets* (voor de eindbeoordeling). Houd die twee gescheiden.
 - **Achtergrond** wisselen kan rechtsboven (luchtfoto 2026, luchtfoto 2025, infrarood 2026, infrarood actueel, BGT-kaart, OpenStreetMap). Op de infraroodfoto kleurt levend groen rood, zo zie je snel of een groenvlak echt begroeid is.
-- Beoordelingen worden alleen **in jouw browser** bewaard. Exporteer ze (JSON of CSV, onderaan) om ze te delen. Een JSON-export kan een teamgenoot importeren; het bestand moet bij dezelfde werkset horen (controle op de hash van het bronbestand).
+- Beoordelingen worden alleen **in jouw browser** bewaard. Exporteer ze (JSON of CSV, onderaan) om ze te delen. Een teamgenoot kan een export importeren. JSON moet bij dezelfde werkset horen (controle op de hash van het bronbestand); een CSV wordt gekoppeld op soort en lokaal_id (sinds ronde 13).
 
 ## Formaat van meldingen.geojson
 

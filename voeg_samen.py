@@ -70,6 +70,9 @@ import drempels as dr
 # Er wordt niets weggegooid: elk signaal krijgt de velden score_vlak,
 # telt_als_melding en reden_melding. De ID's veranderen niet.
 #
+# Ronde 13 (22-12-2026): de soorten in score.telt_niet_mee (drempels.json) zijn alleen
+# informatie. Ze tellen nooit als melding en wegen 0 in de score van hun vlak.
+#
 # Ronde 9 (10-12-2026): infraroodcheck voor "mogelijk verhard of kaal". Een
 # signaal dat volgens de score als melding zou tellen, telt toch niet als de
 # mediaan NDVI van het vlak boven NDVI_MEDIAAN_MAX ligt: volgens de
@@ -96,6 +99,9 @@ def infraroodcheck(p, d):
 def bereken_score(features, d, info_telt_mee=None):
     gewicht = dr.waarde(d, 'score', 'gewichten')
     minimum = dr.waarde(d, 'score', 'minimum')
+    # Ronde 13: soorten die alleen informatie zijn (een ouder drempelbestand heeft dit deel niet).
+    telt_niet_mee = list(dr.waarde(d, 'score', 'telt_niet_mee')) if 'telt_niet_mee' in d['score'] else []
+    alleen_info = lambda p: p['type'] in telt_niet_mee
     if info_telt_mee is None:
         info_telt_mee = dr.waarde(d, 'score', 'info_telt_mee')
     # Oudere bestanden zonder het veld: dan geldt het signaal als "gehaald".
@@ -109,17 +115,20 @@ def bereken_score(features, d, info_telt_mee=None):
     bijdrage = collections.defaultdict(list)
     for f in features:
         p = f['properties']
-        if p.get('lokaal_id') and haalt(p) and not begroeid(p):
+        if p.get('lokaal_id') and haalt(p) and not begroeid(p) and not alleen_info(p):
             score[p['lokaal_id']] += gewicht[p['ernst']]
             bijdrage[p['lokaal_id']].append(f"{p['id']} {p['type']} ({p['ernst']}, {gewicht[p['ernst']]})")
     for f in features:
         p = f['properties']
         w = gewicht[p['ernst']]
         # Signalen zonder vlak (open ruimte) hebben alleen hun eigen gewicht.
-        s = score[p['lokaal_id']] if p.get('lokaal_id') else (w if haalt(p) and not begroeid(p) else 0)
+        s = score[p['lokaal_id']] if p.get('lokaal_id') else (w if haalt(p) and not begroeid(p) and not alleen_info(p) else 0)
         c = check.get(p['id'])
         if not haalt(p):
             telt, reden = False, 'Telt niet als melding: haalt de meldingsdrempels niet. ' + (p.get('reden_drempels') or '')
+        elif alleen_info(p):
+            telt, reden = False, ('Telt niet als melding: deze soort is alleen informatie over de BGT-gegevens '
+                                  '(score.telt_niet_mee in drempels.json). Telt ook niet mee voor de score van het vlak.')
         elif p['ernst'] == 'info' and not info_telt_mee:
             telt, reden = False, ('Telt niet als melding: ernst info telt niet mee (alleen met --info-telt-mee). '
                                   'Blijft als signaal te beoordelen.')
@@ -142,6 +151,7 @@ def bereken_score(features, d, info_telt_mee=None):
         p['telt_als_melding'] = telt
         p['reden_melding'] = reden.strip()
     return {'gewichten': gewicht, 'minimum': minimum, 'info_telt_mee': info_telt_mee,
+            'telt_niet_mee': telt_niet_mee,
             'zonder_veld_haalt_meldingsdrempels': sum('haalt_meldingsdrempels' not in f['properties'] for f in features)}
 
 
@@ -276,6 +286,12 @@ def voeg_samen(paden, zonder_typen=(), vervang=None, drempels=None, info_telt_me
     if zonder_type:
         sys.exit(f'FOUT: typen zonder beschrijving in metadata.typen: {zonder_type}')
 
+    # Een typefout in score.telt_niet_mee zou ongemerkt niets doen; meld het daarom.
+    if 'telt_niet_mee' in drempels['score']:
+        onbekend = sorted(set(dr.waarde(drempels, 'score', 'telt_niet_mee')) - set(typen) - zonder_typen)
+        if onbekend:
+            sys.exit(f'FOUT: score.telt_niet_mee {onbekend} komt in geen enkel bestand voor')
+
     # Score per vlak over alle bestanden samen (regel B, zie bereken_score).
     instelling = bereken_score(features, drempels, info_telt_mee)
     meldingen_per_type = collections.Counter(f['properties']['type'] for f in features
@@ -293,7 +309,10 @@ def voeg_samen(paden, zonder_typen=(), vervang=None, drempels=None, info_telt_me
                      'uitleg': 'Een signaal telt als melding als het de meldingsdrempels haalt, geen info is '
                                '(tenzij info_telt_mee) en de score van zijn BGT-vlak minstens het minimum is. '
                                'De score is de som van de gewichten (per ernst) van alle signalen op dat vlak '
-                               'die de meldingsdrempels halen, over alle samengevoegde bestanden.'}
+                               'die de meldingsdrempels halen, over alle samengevoegde bestanden.'
+                               + (' Alleen informatie, telt nooit mee: '
+                                  + ', '.join(typen[t]['label'] for t in instelling['telt_niet_mee'] if t in typen) + '.'
+                                  if instelling['telt_niet_mee'] else '')}
     # Ronde 9: uitkomst van de infraroodcheck (mogelijk verhard of kaal).
     check = collections.Counter(f['properties']['infraroodcheck'] for f in features
                                 if f['properties'].get('infraroodcheck') not in (None, 'n.v.t.'))

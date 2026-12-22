@@ -118,6 +118,10 @@
       "waarde": 2,
       "onderbouwing": "Een signaal telt als melding vanaf deze score op zijn vlak: één signaal met ernst hoog of midden, of twee met ernst laag op hetzelfde vlak. Eén laag signaal alleen is niet genoeg."
     },
+    "telt_niet_mee": {
+      "waarde": ["plus_onbekend", "klein_vlak"],
+      "onderbouwing": "Ronde 13 (22-12-2026). Deze soorten gaan over de BGT-gegevens zelf (een ontbrekend kenmerk of een klein vlak), niet over een verandering buiten. Ze tellen niet als melding en niet in de score van het vlak, maar blijven als signaal in de data staan. In de gemeente waren het 28 van de 268 meldingen (23 en 5), in het testgebied 0."
+    },
     "info_telt_mee": {
       "waarde": false,
       "onderbouwing": "Signalen met ernst info (randobject, open ruimte, groensignaal tegenstrijdig, groen toegenomen) tellen standaard niet als melding, maar blijven als signaal te beoordelen. Aanzetten met --info-telt-mee."
