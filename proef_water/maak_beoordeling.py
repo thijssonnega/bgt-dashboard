@@ -25,3 +25,12 @@ with ThreadPoolExecutor(8) as e:print(len(J),sum(e.map(h,J))/1e6,'MB')
 json.dump(I,open(O+'items.json','w'))
 with open(mw.UIT/'sleutel_beoordeling.csv','w',newline='') as f:w=csv.DictWriter(f,['nr','lokaal_id','uitkomst'],delimiter=';');w.writeheader();w.writerows(K)
 print([(i['n'],i['z'],i['heel'],len(i['d'])) for i in I])
+# Per vlak een vel: rijen 2022-2026, links RGB, rechts infrarood. Daarna de pagina.
+from PIL import Image
+os.makedirs(O+'v',exist_ok=True)
+for i in I:
+    v=Image.new('RGB',(1280,3200))
+    for a,j in enumerate(mw.JAREN):
+        for b,t in enumerate(('rgb','cir')):v.paste(Image.open(f"{O}f/{i['n']:02d}_{j}_{t}.jpg"),(b*640,a*640))
+    v.save(f"{O}v/{i['n']:02d}.jpg",quality=88)
+open(O+'index.html','w').write((HIER/'pagina_sjabloon.html').read_text().replace('/*ITEMS*/[]',json.dumps(I)))
