@@ -1,0 +1,24 @@
+{
+  "_toelichting": "Proef: is BGT-water nog water? Losse proef, drempels.json is niet veranderd. Vastgelegd op 29-12-2026, na meting van alleen brede wateren (5 m of meer) en bekende wegen en groenvlakken, en voor de meting van smallere wateren.",
+  "ijking": "Blokken van 5 x 5 m in het testgebied. Water: 6 brede wateren, minstens 2 m van de oever, 2 m uit de buurt van alles hoger dan 2 m (AHN). 3 brede vlakken zijn op het oog weggelaten omdat ze grotendeels onder boomkronen liggen (W0636.7593c6..., W0636.8059d8..., L0002.38da51...). Geen water: verharde BGT-wegdelen en begroeide terreindelen, ook 2 m van hoge objecten. nir_water_max: grens met de hoogste som van 'water goed' en 'geen water goed' (Youden). ndvi_begroeid_min: zelfde methode tussen weg en groen boven de NIR-grens. ndvi_water_max: 99e percentiel van water onder de NIR-grens.",
+  "per_jaar": {
+    "2022": {"nir_water_max": 80, "ndvi_begroeid_min": 0.15, "ndvi_water_max": 0.19},
+    "2023": {"nir_water_max": 57, "ndvi_begroeid_min": -0.07, "ndvi_water_max": 0.05},
+    "2024": {"nir_water_max": 88, "ndvi_begroeid_min": 0.09, "ndvi_water_max": 0.16},
+    "2025": {"nir_water_max": 53, "ndvi_begroeid_min": 0.01, "ndvi_water_max": -0.06},
+    "2026": {"nir_water_max": 83, "ndvi_begroeid_min": 0.26, "ndvi_water_max": 0.44}
+  },
+  "min_pixels": 16,
+  "min_deel_vrij": 0.5,
+  "hoogte_m": 2.0,
+  "marge_hoog_m": 2.0,
+  "ring_m": [0.5, 2.5],
+  "regels": [
+    "1. Randpixels weg: elke pixel van 25 cm die de grens van het vlak raakt. Minder dan min_pixels over: niet te beoordelen (te smal).",
+    "2. Pixels onder een brug en binnen marge_hoog_m van iets hoger dan hoogte_m weg. Minder dan min_pixels of min_deel_vrij over: niet te beoordelen (bomen, gebouw of brug).",
+    "3. Mediaan NIR <= nir_water_max: donker. Is de ring om het vlak (ring_m, zonder andere waterdelen) ook donker: niet te beoordelen (schaduw). Is de NDVI hoger dan ndvi_water_max: niet te beoordelen (schaduw op groen of donker water). Anders: water.",
+    "4. Mediaan NIR > nir_water_max: NDVI >= ndvi_begroeid_min is begroeid (kan kroos zijn), anders verhard of kaal.",
+    "5. Kandidaat: 2025 en 2026 allebei begroeid of verhard/kaal, en in 2022, 2023 of 2024 minstens een keer water. Niet te beoordelen telt niet als geen water.",
+    "Helderheid (V, uit RGB) wordt gemeten maar beslist niet mee: RGB en infrarood zijn in 2022-2024 op verschillende dagen gemaakt, en V scheidt water slechter dan NIR."
+  ]
+}

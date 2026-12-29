@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="nl"><head><meta charset="utf-8"><title>Water beoordelen</title>
+<meta name="claude:search" content="Beoordelingspagina voor waterdelen op luchtfoto's. Per vlak staan kleur- en infraroodfoto's van 2022 tot en met 2026 naast elkaar, met een gele omlijning. Je kiest per vlak water, begroeid, verhard of kaal, of niet te zien, en kunt een notitie toevoegen.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1c24);--ink:light-dark(#13242e,#eef5f7);--sea:light-dark(#bfe3ee,#17394a);--zacht:light-dark(#4b606b,#a9bfc9);--kies:light-dark(#13242e,#ffe14d);--opkies:light-dark(#fff,#13242e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--sea);padding:14px 16px}header>*,main{max-width:760px;margin-inline:auto}
+h1{font-size:26px;font-weight:800;line-height:1.1;margin:0 auto 6px}p{margin:0 auto 6px}
+main{padding:12px 16px 40px}
+.kop{display:flex;justify-content:space-between;align-items:baseline;gap:12px}h2{font-size:22px;margin:0}.kop span,small{color:var(--zacht);font-size:14px}
+button{font:600 16px Overpass,system-ui,sans-serif;min-height:48px;border-radius:8px;border:1.5px solid var(--ink);background:transparent;color:inherit;padding:6px 10px;cursor:pointer}
+button:focus-visible,textarea:focus-visible{outline:3px solid #d6127e;outline-offset:2px}
+button[aria-pressed=true]{background:var(--kies);color:var(--opkies)}button:disabled{opacity:.35}
+#fotos{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
+#fotos b{grid-column:1/-1;font-size:17px;margin-top:6px}
+.f{position:relative;padding:0;border:0;border-radius:4px;overflow:hidden;aspect-ratio:1;background:var(--sea)}
+.f img,.f svg{position:absolute;display:block}.f svg{inset:0;width:100%;height:100%}.f img{width:200%;height:500%;max-width:none}
+path{fill:none;stroke:#ffe600;stroke-width:1.5;vector-effect:non-scaling-stroke}.uit path{display:none}
+#keuze{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+textarea{width:100%;font:16px Overpass,sans-serif;padding:10px;border-radius:8px;border:1.5px solid var(--zacht);background:var(--bg);color:inherit}
+.rij{display:flex;gap:8px;margin:8px 0}.rij button{flex:1}
+dialog{border:0;padding:0;background:#000;color:#fff;width:100vw;max-width:none;height:100%;max-height:none}
+dialog .scrol{overflow:auto;height:calc(100% - 64px)}dialog .f{width:min(200vw,1280px);border-radius:0}
+dialog button{border-color:#fff;color:#fff;margin:8px}
+</style></head><body>
+<header><h1>Water beoordelen</h1><p>Kijk naar de gele omlijning. Links staat de kleurenfoto, rechts infrarood (planten zijn rood). Tik op een foto om te vergroten.</p><small>De infraroodfoto's van 2022, 2023 en 2024 zijn in de zomer gemaakt, de andere foto's in de eerste helft van het jaar.</small></header>
+<main>
+<div class="kop"><h2 id="titel"></h2><span id="stand"></span></div><small id="info"></small>
+<button id="lijn" aria-pressed="true" style="width:100%;margin-top:8px">Gele omlijning tonen</button>
+<div id="fotos"></div>
+<strong>Wat zie je op de foto van 2026 binnen de omlijning?</strong>
+<div id="keuze"></div>
+<label for="notitie">Notitie (mag leeg blijven)</label><textarea id="notitie" rows="2"></textarea>
+<small id="bewaard" role="status"></small>
+<div class="rij"><button id="vorige">Vorige</button><button id="volgende">Volgende</button></div>
+<div class="rij"><button id="open">Naar eerste open vlak</button><button id="kopie">Kopieer antwoorden</button></div>
+<small>Luchtfoto's: Beeldmateriaal Nederland via PDOK. Omlijning: BGT.</small>
+</main>
+<dialog id="groot"><button id="dicht">Sluiten</button><div class="scrol"><div class="f" id="gf"></div></div></dialog>
+<script>
+{
+const I=/*ITEMS*/[],JR=[2022,2023,2024,2025,2026],KZ=['Water','Begroeid','Verhard of kaal','Niet te zien'],$=i=>document.getElementById(i),SL='water-proef-1';
+let A={},i=0,db=null,lijn=true,klaar=false,wacht={},tijd;
+try{A=JSON.parse(localStorage.getItem(SL))||{}}catch(e){}
+const lokaal=()=>{try{localStorage.setItem(SL,JSON.stringify(A))}catch(e){}};
+const eerste=()=>{const k=I.findIndex(x=>!A[x.n]?.antwoord);return k<0?0:k};
+const plaat=(x,j,t)=>`<img src="v/${String(x.n).padStart(2,'0')}.jpg" style="left:${t=='rgb'?0:-100}%;top:${(2022-j)*100}%" alt="${t=='rgb'?'Kleurenfoto':'Infraroodfoto'} ${j}"><svg viewBox="0 0 100 100"><path d="${x.d}"/></svg>`;
+const stand=()=>{$('stand').textContent=I.filter(x=>A[x.n]?.antwoord).length+' van '+I.length+' beoordeeld';for(const b of $('keuze').children)b.setAttribute('aria-pressed',A[I[i].n]?.antwoord===b.textContent)};
+const toon=()=>{const x=I[i];$('titel').textContent='Vlak '+x.n;$('info').textContent=`Ongeveer ${String(x.b).replace('.',',')} m breed. De foto is ${x.z} bij ${x.z} m`+(x.heel?'.':' en toont een deel van het vlak. Beoordeel wat je ziet.');
+ $('fotos').innerHTML=JR.map(j=>`<b>${j}</b>`+['rgb','cir'].map(t=>`<button class="f" data-j="${j}" data-t="${t}">${plaat(x,j,t)}</button>`).join('')).join('');
+ $('notitie').value=A[x.n]?.notitie||'';$('vorige').disabled=!i;$('volgende').disabled=i==I.length-1;$('bewaard').textContent='';stand()};
+const naar=k=>{leg();i=Math.max(0,Math.min(I.length-1,k));toon();scrollTo(0,0)};
+const stuur=async n=>{if(!db||!klaar){$('bewaard').textContent='Alleen op dit toestel bewaard.';return}
+ if(wacht[n]){wacht[n]=2;return}wacht[n]=1;
+ try{await db.doc('oordelen/v'+n).set({nr:n,...A[n]});$('bewaard').textContent='Bewaard.'}catch(e){$('bewaard').textContent='Online bewaren lukte niet. Het staat wel op dit toestel; gebruik Kopieer antwoorden.'}
+ const nog=wacht[n]===2;wacht[n]=0;if(nog)stuur(n)};
+const zet=(n,o)=>{A[n]={antwoord:'',notitie:'',...A[n],...o,tijd:Date.now()};lokaal();stand();stuur(n)};
+const leg=()=>{clearTimeout(tijd);const n=I[i].n,v=$('notitie').value;if(v!==(A[n]?.notitie||''))zet(n,{notitie:v})};
+$('keuze').innerHTML=KZ.map(k=>`<button>${k}</button>`).join('');
+$('keuze').onclick=e=>{const b=e.target.closest('button');if(b)zet(I[i].n,{antwoord:b.textContent})};
+$('notitie').oninput=()=>{clearTimeout(tijd);tijd=setTimeout(leg,900)};$('notitie').onblur=leg;
+$('vorige').onclick=()=>naar(i-1);$('volgende').onclick=()=>naar(i+1);$('open').onclick=()=>naar(eerste());
+$('lijn').onclick=()=>{lijn=!lijn;$('lijn').setAttribute('aria-pressed',lijn);document.body.classList.toggle('uit',!lijn)};
+$('fotos').onclick=e=>{const b=e.target.closest('.f');if(b){$('gf').innerHTML=plaat(I[i],b.dataset.j,b.dataset.t);$('groot').showModal()}};
+$('dicht').onclick=()=>$('groot').close();
+$('kopie').onclick=async()=>{leg();const t='nr;antwoord;notitie\n'+I.map(x=>[x.n,A[x.n]?.antwoord||'',(A[x.n]?.notitie||'').replace(/[;\n]/g,' ')].join(';')).join('\n');try{await navigator.clipboard.writeText(t);$('bewaard').textContent='Gekopieerd.'}catch(e){$('bewaard').textContent='Kopiëren lukte niet.'}};
+i=eerste();toon();
+(async()=>{db=await window.claude?.use?.('db')||null;if(!db)return;
+ const s=await db.collection('oordelen').get();const online={};s.docs.forEach(d=>{const v=d.data();online[v.nr]=v});
+ leg();const op=[];for(const x of I){const o=online[x.n],m=A[x.n];if(o&&(!m||o.tijd>m.tijd))A[x.n]={antwoord:o.antwoord,notitie:o.notitie,tijd:o.tijd};else if(m&&(!o||m.tijd>o.tijd))op.push(x.n)}
+ lokaal();klaar=true;const v=A[I[i].n]?.notitie||'';if(document.activeElement!==$('notitie'))$('notitie').value=v;stand();op.forEach(stuur)})().catch(()=>{});
+}
+</script></body></html>

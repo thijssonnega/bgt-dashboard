@@ -154,6 +154,10 @@
   const VLAKKEN_URL = 'bgt_vlakken.geojson';
   // OpenCV-groen per BGT-vlak (maak_opencv_laag.py). Optioneel: zonder dit bestand werkt alles, zonder OpenCV-laag.
   const OCV_URL = 'opencv_vlakken.json';
+  // Bètalaag water (proef_water/meet_gemeente.py). Optioneel en los van de meldingen: eigen bestand, eigen opslag, eigen export.
+  const WATER_URL = 'water_beta.geojson';
+  const WATER_KLEUR = { 'lijkt geen water': '#FF3DD1', 'water': '#22E0FF', 'niet te beoordelen': '#FFFFFF' };
+  const WATER_STATUS = { water: 'Wel water', geen_water: 'Geen water', onzeker: 'Onzeker' };
   const OCV_UITLEG = 'OpenCV is extra informatie (beta) en telt niet mee voor de meldingen.';
   // Kleur per klasse van groenverandering (BrBG, kleurenblind-veilig: bruin = afname, blauwgroen = toename).
   const OCV_LABEL = { afname: 'Afname', gelijk: 'Gelijk', toename: 'Toename', geen_waarde: 'Geen OpenCV-waarde' };
@@ -289,6 +293,7 @@
   const map = L.map('kaart', { zoomSnap: 0.25, zoomDelta: 0.5, maxZoom: 21 }).setView([52.0316, 5.0455], 15);
   // BGT-vlakken liggen onder de meldingen (overlayPane heeft zIndex 400)
   map.createPane('vlakkenPane').style.zIndex = 380;
+  map.createPane('waterPane').style.zIndex = 390;
   const tegels = (url, opties) => L.tileLayer(url, Object.assign({ maxNativeZoom: 19, maxZoom: 21 }, opties));
   const achtergronden = {
     'Luchtfoto 2026 (PDOK)': tegels(PDOK_LUCHT.replace('{laag}', '2026_orthoHR'), { attribution: LUCHT_ATTR }),
@@ -431,6 +436,125 @@
     ]).addTo(map);
   }
 
+  // ---------- Water (bèta) ----------
+  // Een proeflaag naast de meldingen. Watervlakken staan niet in "alle" of "perId", dus ze tellen
+  // nergens mee: niet als melding, niet in de score, de lijst, de voortgang of de gewone export.
+  let waterData = null, waterLaag = null, waterHl = null, waterGekozen = null, waterOordelen = {};
+  const waterPerId = new Map();
+  const waterState = { aan: false, uitkomsten: new Set() };
+  const waterReset = () => { waterState.aan = false; waterState.uitkomsten = new Set(['lijkt geen water']); };
+  const waterKey = () => `bgt-water-beoordelingen-v1:${waterData.metadata.gebied}`;
+  const leesWater = () => { waterOordelen = leesBeoordelingen(waterKey()); };
+  const waterZichtbaar = () => (waterData && waterState.aan ? waterData.features.filter((f) => waterState.uitkomsten.has(f.properties.uitkomst)) : []);
+  const waterKort = (p) => `${hoofdletter(p.type)}, ${p.breedte_m.toLocaleString('nl-NL', { maximumFractionDigits: 1 })} m breed`;
+
+  function tekenWater() {
+    if (waterLaag) { map.removeLayer(waterLaag); waterLaag = null; }
+    if (waterHl) { map.removeLayer(waterHl); waterHl = null; }
+    const feats = waterZichtbaar();
+    if (!feats.length) return;
+    waterLaag = L.geoJSON({ type: 'FeatureCollection', features: feats }, {
+      pane: 'waterPane',
+      style: (f) => ({ color: WATER_KLEUR[f.properties.uitkomst], weight: 2.5, opacity: 1, fill: true, fillOpacity: 0, dashArray: waterOordelen[f.properties.lokaal_id] ? '5 4' : null }),
+      onEachFeature: (f, laag) => {
+        laag.bindTooltip(`Water (bèta) · ${f.properties.uitkomst}`, { sticky: true });
+        laag.on('click', (e) => { L.DomEvent.stopPropagation(e); kiesWater(f.properties.lokaal_id); });
+      },
+    }).addTo(map);
+    const f = waterGekozen && waterPerId.get(waterGekozen);
+    if (f && feats.includes(f)) waterHl = L.geoJSON(f, { pane: 'waterPane', interactive: false, style: { color: '#ffffff', weight: 6, opacity: 0.6, fill: false } }).addTo(map);
+  }
+
+  function kiesWater(id, zoom) {
+    geselecteerd = null; waterGekozen = id;
+    markeerSelectie(); tekenWater(); tekenDetail(); toonTab('melding');
+    document.querySelectorAll('ul.lijst li.actief').forEach((li) => li.classList.remove('actief'));
+    if (zoom) map.fitBounds(L.geoJSON(waterPerId.get(id)).getBounds(), { padding: [60, 60], maxZoom: 20 });
+  }
+
+  function buurWater(richting) {
+    const lijst = waterZichtbaar();
+    if (!lijst.length) { bericht('Geen watervlakken zichtbaar voor deze keuze.'); return; }
+    const i = lijst.findIndex((f) => f.properties.lokaal_id === waterGekozen);
+    const k = i === -1 ? (richting > 0 ? 0 : lijst.length - 1) : (i + richting + lijst.length) % lijst.length;
+    kiesWater(lijst[k].properties.lokaal_id, true);
+  }
+
+  function zetWater(p, wijziging) {
+    leesWater();   // een tweede tabblad kan intussen iets hebben bewaard
+    const nieuw = Object.assign({}, waterOordelen[p.lokaal_id], wijziging, { tijd: new Date().toISOString(), door: opslag.lees(NAAM_KEY) || '' });
+    if (nieuw.oordeel) waterOordelen[p.lokaal_id] = nieuw; else delete waterOordelen[p.lokaal_id];
+    opslag.schrijf(waterKey(), JSON.stringify(waterOordelen));
+    if (opslag.mislukt.has(waterKey())) bericht('Let op: deze browser bewaart je water-oordelen niet. Exporteer ze voordat je de pagina sluit.');
+  }
+
+  const waterRecords = () => Object.entries(waterOordelen).map(([id, b]) => {
+    const p = (waterPerId.get(id) || { properties: {} }).properties;
+    return { lokaal_id: id, bronhouder: p.bronhouder || '', uitkomst: p.uitkomst || '', betrouwbaarheid: p.betrouwbaarheid || '', oordeel: b.oordeel, notitie: b.notitie || '', door: b.door || '', tijd: b.tijd || '' };
+  }).sort((a, c) => a.lokaal_id.localeCompare(c.lokaal_id));
+  function exporteerWater(soort) {
+    const r = waterRecords();
+    if (!r.length) { bericht('Er zijn nog geen water-oordelen om te exporteren.'); return; }
+    if (soort === 'json') {
+      download(`water-oordelen-${stempel()}.json`, JSON.stringify({ water_beta: waterData.metadata, geexporteerd_utc: new Date().toISOString(), water_oordelen: r }, null, 2), 'application/json');
+    } else {
+      const kol = Object.keys(r[0]), cel = (v) => '"' + String(v).replace(/"/g, '""') + '"';
+      download(`water-oordelen-${stempel()}.csv`, '\uFEFF' + [kol.join(';')].concat(r.map((x) => kol.map((k) => cel(x[k])).join(';'))).join('\r\n'), 'text/csv;charset=utf-8');
+    }
+    bericht(`${r.length} water-oordelen geëxporteerd.`);
+  }
+
+  function waterFilterblok() {
+    const F = waterData.features;
+    const aan = el('input', { type: 'checkbox', id: 'l-water', checked: waterState.aan });
+    aan.addEventListener('change', () => { waterState.aan = aan.checked; tekenWater(); tekenFilters(gefilterd()); });
+    const blok = [el('h2', { text: 'Proef' }),
+      el('label', { class: 'rij zonder' }, aan, el('span', { text: 'Water (bèta)' }), el('span', { class: 'aantal', text: String(F.length) })),
+      el('p', { class: 'klein', id: 'water-uitleg', text: waterData.metadata.uitleg })];
+    if (!waterState.aan) return blok;
+    Object.keys(WATER_KLEUR).forEach((u) => {
+      const cb = el('input', { type: 'checkbox', id: 'l-w-' + u.replace(/ /g, '-'), checked: waterState.uitkomsten.has(u) });
+      cb.addEventListener('change', () => { cb.checked ? waterState.uitkomsten.add(u) : waterState.uitkomsten.delete(u); tekenWater(); });
+      blok.push(el('label', { class: 'rij sub' }, cb, el('span', { class: 'swatch', style: `border-color:${WATER_KLEUR[u]};background:#5d6677` }),
+        el('span', { text: hoofdletter(u) }), el('span', { class: 'aantal', text: String(F.filter((f) => f.properties.uitkomst === u).length) })));
+    });
+    blok.push(el('p', { class: 'klein', id: 'water-voortgang', text: `${Object.keys(waterOordelen).length} watervlakken beoordeeld. Deze oordelen staan los van de meldingen.` }),
+      el('div', { class: 'nav' },
+        el('button', { class: 'knop', type: 'button', onclick: () => buurWater(1) }, 'Bekijk watervlakken'),
+        el('button', { class: 'knop', type: 'button', id: 'water-csv', onclick: () => exporteerWater('csv') }, 'Water-oordelen (CSV)'),
+        el('button', { class: 'knop', type: 'button', id: 'water-json', onclick: () => exporteerWater('json') }, 'Water-oordelen (JSON)')));
+    return blok;
+  }
+
+  function tekenWaterDetail(paneel) {
+    const p = waterPerId.get(waterGekozen).properties, b = waterOordelen[p.lokaal_id] || {};
+    const ververs = () => { tekenWater(); tekenFilters(gefilterd()); tekenDetail(); };
+    paneel.append(el('h2', { text: 'Water (bèta)' }),
+      el('div', {}, el('strong', { text: hoofdletter(p.uitkomst) }), ' ', p.betrouwbaarheid ? el('span', { class: 'badge onzeker', text: p.betrouwbaarheid }) : null),
+      el('p', { class: 'klein', text: waterData.metadata.uitleg + ' Telt niet als melding.' }),
+      el('dl', { class: 'kenmerken' },
+        el('dt', { text: 'Reden' }), el('dd', { text: p.reden }),
+        el('dt', { text: 'Bronhouder' }), el('dd', { text: `${p.bronhouder} (${p.bronhouder_naam})` }),
+        el('dt', { text: 'Soort' }), el('dd', { text: waterKort(p) }),
+        el('dt', { text: 'Oppervlakte' }), el('dd', { text: fmtM2(p.opp_m2) }),
+        Object.entries(p.per_jaar).map(([j, o]) => [el('dt', { text: 'Infrarood ' + j }), el('dd', { text: o })]).flat(),
+        el('dt', { text: 'lokaal_id' }), el('dd', { text: p.lokaal_id })),
+      el('h2', { text: 'Is dit nu water?' }),
+      el('div', { class: 'statusknoppen', role: 'group', 'aria-label': 'Water-oordeel' }, Object.entries(WATER_STATUS).map(([s, t]) => el('button', {
+        type: 'button', 'data-w': s, 'data-s': s === 'onzeker' ? 'onzeker' : s === 'water' ? 'terecht' : 'onterecht', 'aria-pressed': String(b.oordeel === s),
+        onclick: () => { zetWater(p, { oordeel: b.oordeel === s ? null : s, notitie: $('water-notitie').value }); ververs(); } }, t))));
+    const notitie = el('textarea', { id: 'water-notitie', placeholder: 'Bijvoorbeeld: wat zie je op de luchtfoto?' });
+    notitie.value = b.notitie || '';
+    notitie.addEventListener('change', () => { if ((waterOordelen[p.lokaal_id] || {}).oordeel) { zetWater(p, { notitie: notitie.value }); bericht('Notitie bewaard.'); } else bericht('Kies eerst een oordeel om een notitie te bewaren.'); });
+    const naam = el('input', { type: 'text', id: 'water-beoordelaar', placeholder: 'Initialen', maxlength: 20, value: opslag.lees(NAAM_KEY) || '' });
+    naam.addEventListener('change', () => opslag.schrijf(NAAM_KEY, naam.value.trim()));
+    paneel.append(el('label', { class: 'veld' }, 'Notitie', notitie), el('label', { class: 'veld' }, 'Beoordelaar', naam),
+      el('div', { class: 'nav' },
+        el('button', { class: 'knop', type: 'button', onclick: () => buurWater(-1) }, '← Vorige'),
+        el('button', { class: 'knop', type: 'button', onclick: () => buurWater(1) }, 'Volgende →'),
+        el('button', { class: 'knop', type: 'button', onclick: () => kiesWater(p.lokaal_id, true) }, 'Zoom naar vlak')));
+  }
+
   function zoomNaarZichtbaar() {
     if (geoLaag && geoLaag.getLayers().length) map.fitBounds(geoLaag.getBounds(), { padding: [30, 30] });
   }
@@ -488,6 +612,8 @@
       aanM.addEventListener('change', () => { lagenState.meldingen = aanM.checked; herteken(); });
       paneel.append(el('label', { class: 'rij zonder' }, aanM, el('span', { text: 'Meldingen' }), el('span', { class: 'aantal', text: String(alle.filter(telt).length) })));
     }
+
+    if (waterData) paneel.append(...waterFilterblok());
 
     paneel.append(el('h2', { text: 'Soort melding' }));
     // Vinkje voor signalen die niet als melding tellen (standaard uit)
@@ -548,7 +674,7 @@
     paneel.append(el('div', { class: 'nav' },
       el('button', { class: 'knop', type: 'button', onclick: () => map.fitBounds(L.geoJSON({ type: 'FeatureCollection', features: alle }).getBounds(), { padding: [30, 30] }) }, 'Zoom naar alles'),
       el('button', { class: 'knop', type: 'button', onclick: zoomNaarZichtbaar }, 'Zoom naar zichtbaar'),
-      el('button', { class: 'knop', type: 'button', onclick: () => { resetFilters(); herteken({ vlakken: true }); } }, 'Filters wissen')));
+      el('button', { class: 'knop', type: 'button', onclick: () => { resetFilters(); waterReset(); tekenWater(); herteken({ vlakken: true }); } }, 'Filters wissen')));
 
     const over = el('details', { class: 'over' }, el('summary', { text: 'Over deze meldingen' }));
     const d = meta.drempels || {};
@@ -606,6 +732,7 @@
   function kies(id, opties) {
     if (!perId.has(id)) return;
     geselecteerd = id;
+    if (waterGekozen) { waterGekozen = null; tekenWater(); }
     tekenDetail();
     toonTab('melding');
     markeerSelectie();
@@ -642,6 +769,7 @@
   function tekenDetail() {
     const paneel = $('paneel-melding');
     paneel.replaceChildren();
+    if (waterGekozen) { tekenWaterDetail(paneel); return; }
     const f = geselecteerd && perId.get(geselecteerd);
     if (!f) {
       paneel.append(el('p', { text: 'Klik op een vlak op de kaart of kies een melding in de lijst.' }));
@@ -859,10 +987,14 @@
   });
 
   // ---------- Opstarten ----------
-  function start(json, vlakken, ocv) {
+  function start(json, vlakken, ocv, water) {
     data = json; meta = json.metadata || {};
     storeKey = `${OUDE_KEY}:${meta.sha256_bronbestand || meta.bronbestand || 'onbekend'}`;
     ocvData = ocv && ocv.vlakken && ocv.metadata ? ocv : null;
+    // Bètalaag water is optioneel: zonder water_beta.geojson is er geen vinkje.
+    waterData = water && water.metadata && Array.isArray(water.features) && water.features.length ? water : null;
+    waterReset();
+    if (waterData) { waterData.features.forEach((f) => waterPerId.set(f.properties.lokaal_id, f)); leesWater(); }
     // BGT-vlakken zijn optioneel: zonder bgt_vlakken.geojson werkt het dashboard met alleen meldingen
     vlakkenData = vlakken && Array.isArray(vlakken.features) ? vlakken : null;
     vlakkenMeta = vlakkenData ? (vlakkenData.metadata || {}) : {};
@@ -888,6 +1020,7 @@
     }
     // Tweede tabblad met hetzelfde dashboard: wijzigingen daar meteen overnemen.
     window.addEventListener('storage', (e) => {
+      if (waterData && e.key === waterKey()) { leesWater(); tekenWater(); tekenFilters(gefilterd()); if (waterGekozen && !$('paneel-melding').contains(document.activeElement)) tekenDetail(); return; }
       if (e.key !== storeKey) return;
       laadBeoordelingen();
       herteken({ filtersBehouden: true });
@@ -929,7 +1062,7 @@
   }
 
   const haal = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
-  Promise.all([haal(DATA_URL), haal(VLAKKEN_URL).catch(() => null), haal(OCV_URL).catch(() => null)]).then(([m, v, o]) => start(m, v, o)).catch((err) => {
+  Promise.all([haal(DATA_URL), haal(VLAKKEN_URL).catch(() => null), haal(OCV_URL).catch(() => null), haal(WATER_URL).catch(() => null)]).then(([m, v, o, w]) => start(m, v, o, w)).catch((err) => {
     $('bronregel').textContent = 'De meldingen konden niet worden geladen.';
     $('paneel-filters').replaceChildren(
       el('p', { text: `${DATA_URL} kon niet worden gelezen (${err.message}).` }),

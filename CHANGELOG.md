@@ -1,5 +1,28 @@
 # Wijzigingen
 
+## Ronde 14 (29-12-2026): water als bètalaag
+
+De drempels, de ID's, de scores en de meldingen zijn niet veranderd (testgebied 8, gemeente 240). `meldingen_alle_v3.geojson` is in beide dashboards byte voor byte gelijk aan `main`.
+
+- **Vinkje "Water (bèta)"** in het filterpaneel, standaard uit. Het toont eerst alleen "lijkt geen water"; "water" en "niet te beoordelen" zijn aan te zetten.
+- **Telt nergens in mee.** De laag staat in een eigen bestand (`water_beta.geojson`), niet tussen de meldingen.
+- **Oordelen apart.** Wel water, geen water of onzeker, met notitie. Ze hebben een eigen opslag in de browser en een eigen export (CSV en JSON). De gewone import weigert ze. Terugzetten van een water-export kan nog niet.
+- **Welke vlakken:** alle waterdelen van de gemeente (G0353) zonder "greppel, droge sloot" (21), en waterdelen van 5 m of breder van andere bronhouders (210).
+- **Regels:** precies die uit `proef_water/grenzen_water.json`. De vertaling van jaren naar één uitkomst per vlak staat in `proef_water/regels.py` en is vastgelegd voor de meting: "lijkt geen water" alleen als 2025 en 2026 het allebei zeggen, "niet te beoordelen" als de jaren elkaar tegenspreken.
+
+Aantallen gemeente (231 vlakken):
+
+| Bronhouder | Water | Lijkt geen water | Niet te beoordelen | Totaal |
+| --- | --- | --- | --- | --- |
+| W0636 Hoogheemraadschap De Stichtse Rijnlanden | 72 | 45 | 70 | 187 |
+| G0353 Gemeente IJsselstein | 1 | 13 | 7 | 21 |
+| L0002 Rijkswaterstaat (naam niet bevestigd) | 20 | 1 | 2 | 23 |
+| **Totaal** | **93** | **59** | **79** | **231** |
+
+Van de 21 eigen vlakken zijn er 15 smaller dan 5 m ("smal, onbetrouwbaar"). In het testgebied liggen 8 van deze vlakken: 5 water, 3 niet te beoordelen, 0 lijkt geen water.
+
+**Let op: "lijkt geen water" is nu vaak onterecht, ook bij breed water.** Claude heeft alle 59 op de infraroodfoto's van 2025 en 2026 bekeken. Bij minstens 36 van de 46 brede vlakken van andere bronhouders is gewoon water te zien; troebel of ondiep water is daar te licht in infrarood. Bij 7 van de 13 eigen vlakken is geen water te zien. Dit is een snelle blik, geen beoordeling door de gemeente. De grenzen zijn er niet op aangepast.
+
 ## Ronde 13 (22-12-2026): twee soorten alleen informatie, CSV importeren
 
 De NDVI-grens blijft 0,10.
