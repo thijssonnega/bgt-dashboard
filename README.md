@@ -38,6 +38,8 @@ Daarnaast toont het dashboard extra informatie die niet meetelt voor de melding:
 - **OpenCV**: groenherkenning op kleur, uit het onderzoek van Nick Melieste (alleen als informatie in het detailpaneel; het filtervinkje "Alleen meldingen die OpenCV bevestigt" en de kaartlaag "Groen volgens OpenCV" zijn in ronde 10 weggehaald).
 - **AHN6**: hoogtedata (Dataportaal AHN, sinds ronde 9 in plaats van AHN4), om te zien of er begroeiing met hoogte staat.
 
+**Water (bèta, sinds ronde 14).** Met het vinkje "Water (bèta)" (standaard uit) toont het dashboard of BGT-water op de infraroodfoto's nog water lijkt. Dit is een proef. Het telt niet mee als melding en niet in de score, en de oordelen worden apart bewaard en geëxporteerd. Het gaat om de waterdelen van de gemeente zelf (zonder droge sloten) en die van 5 m of breder van andere bronhouders: 231 vlakken, waarvan 93 water, 59 lijkt geen water en 79 niet te beoordelen. **"Lijkt geen water" is nu vaak onterecht, ook bij breed water** (zie [CHANGELOG.md](CHANGELOG.md), ronde 14). Gebruik het dus alleen om te kijken, niet om de BGT aan te passen. De proef en de regels staan in [proef_water/verslag_testgebied.md](proef_water/verslag_testgebied.md) en `proef_water/grenzen_water.json`.
+
 **Score per BGT-vlak.** Elk signaal heeft een ernst. Hoog telt voor 3 punten, midden voor 2, laag voor 1 en info voor 0. Een signaal telt als melding als het zelf de strengere drempels haalt, geen info is, en zijn vlak samen minimaal 2 punten haalt. Eén los laag-signaal geeft dus geen melding.
 
 ## 4. Onderzoek en resultaten
@@ -97,6 +99,7 @@ De volledige onderbouwing staat in het toetsrapport, in [docs/samenvatting_sprin
 | `serve.ps1` | Start een lokale webserver voor het dashboard. |
 | `dashboard/` | Het dashboard zelf (`index.html`) en de bestanden die het laadt. |
 | `data/` | De BGT-werkset, de luchtfoto's, de groenmeting per vlak (CSV) en de beoordelingen. De AHN-bestanden (`data/ahn/`, `data/ahn6/`) staan niet in git. |
+| `proef_water/` | De waterproef en de bètalaag: vaste grenzen, scripts, verslag en tabellen. Schrijft `water_beta.geojson` in beide dashboards. |
 | `docs/` | Samenvatting van sprint 6 en de technische README. |
 | `uitleg_*.md` | Uitleg van de drie hoofdscripts: `maak_meldingen.py`, `groensignaal.py` en `voeg_samen.py`. |
 | `CHANGELOG.md` | Wat er per ronde is veranderd en waarom. |
@@ -128,6 +131,14 @@ pip install -r requirements.txt
 python bouw_dashboard.py --ahn-bron dataportaal
 ```
 Met `--ahn-bron dataportaal` gebruikt het dashboard AHN6 (zoals de huidige uitvoer); zonder die optie AHN4 van PDOK. De meldingen zijn in beide gevallen gelijk, want AHN is alleen informatie. De hele gemeente: `python meetronde_gemeente.py --ahn-bron dataportaal --niet-meten`. De oude uitvoer wordt eerst in `oud/` gezet. Ontbrekende luchtfoto's en AHN-bestanden worden gedownload; daarvoor is internet nodig.
+
+**Bètalaag water opnieuw maken** (los van de rest; downloads komen buiten de repo in `~/bgt_water_data` of `WATER_DATA`):
+```
+cd proef_water
+python haal_gemeente.py
+python meet_gemeente.py
+```
+Dit heeft ook `scipy` nodig (`pip install scipy`).
 
 **In het dashboard:**
 - Standaard zie je alleen de 8 meldingen. Met het vinkje "Ook signalen tonen die niet als melding tellen" zie je de 145 signalen van de getoonde soorten, ook de meldingen die door de infraroodcheck zijn vervallen. De verborgen soorten (zie hoofdstuk 3) tellen niet mee in de lijst, de voortgang en de aantallen per soort.

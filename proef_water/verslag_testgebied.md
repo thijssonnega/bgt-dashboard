@@ -65,3 +65,6 @@ Alleen geteld, niets gemeten. Bron: BGT waterdeel via PDOK (stand 29-12-2026 15:
 - Breedte is een berekende gemiddelde breedte (rechthoek met zelfde omtrek en oppervlakte), geen gemeten breedte. Rond de 2 m is dat gevoelig: 3 gemeentevlakken liggen tussen 1,9 en 2,1 m, waarvan 2 boven 2 m.
 - 56 van de 1420 vlakken liggen voor de helft of meer buiten de gemeente, waarvan 25 er vrijwel alleen aan raken (minder dan 1% erin). Alle 36 vlakken van G0353 liggen er voor meer dan de helft in.
 - Namen: IJsselstein en Utrecht zijn gecontroleerd in de gemeentenlaag van PDOK. PDOK noemt De Stichtse Rijnlanden als waterbeheerder in dit gebied. De officiele lijst die de codes W0636 en L0002 aan een naam koppelt is niet gevonden; vooral "Rijkswaterstaat" bij L0002 is dus niet bevestigd.
+
+## Betalaag in het dashboard (29-12-2026)
+Later op 29-12-2026 is een deel van de gemeente wel gemeten: 231 vlakken (21 eigen, 210 brede van anderen). Uitkomst en beperkingen staan in `CHANGELOG.md`, ronde 14; de meting per vlak in `uitvoer_gemeente/water_beta.csv`. De vlakken worden daar in hun geheel gemeten. De vier vlakken die helemaal in het testgebied liggen krijgen dezelfde oordelen als hierboven; drie van de vier andere wijken in minstens een jaar af, omdat hier maar een deel is gemeten.
