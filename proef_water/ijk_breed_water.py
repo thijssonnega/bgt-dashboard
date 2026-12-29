@@ -1,8 +1,11 @@
-import json,glob,numpy as np,rasterio,shapely
+# Bepaalt de grens voor water op ALLEEN brede wateren (>=5 m) plus bekende wegen en groen.
+# De uitkomst is met de hand overgenomen in grenzen_water.json (vastgelegd).
+import os,json,glob,numpy as np,rasterio,shapely
 from shapely.geometry import shape,mapping,box
 from rasterio.features import rasterize
 from rasterio.warp import reproject,Resampling
-W='/tmp/claude-0/s/963985229019/scratchpad/water/';D='/home/user/bgt-dashboard/data/'
+from pathlib import Path
+W=os.environ.get('WATER_DATA',str(Path.home()/'bgt_water_data'))+'/';D=str(Path(__file__).resolve().parent.parent/'data')+'/'
 JR=range(2022,2027);H,B=2470,4005;T=rasterio.transform.from_origin(131031.75,449593,.25,.25)
 def lees(c):return [(f['properties'],shape(f['geometry'])) for f in json.load(open(W+c+'_ruw.json')) if f['properties']['eind_registratie'] is None and f['properties']['termination_date'] is None]
 def ras(gs,v=None):
