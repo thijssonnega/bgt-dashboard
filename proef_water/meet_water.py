@@ -4,7 +4,7 @@
 # aan het dashboard of drempels.json. Downloads staan buiten de repo (DATA in
 # ijk_breed_water.py). Uitvoer: proef_water/uitvoer_testgebied/.
 # =============================================================================
-import csv, glob, json
+import csv, glob
 from collections import Counter
 from pathlib import Path
 import numpy as np, rasterio, shapely
@@ -12,16 +12,12 @@ from rasterio.features import rasterize
 from scipy import ndimage as nd
 from shapely.geometry import box, mapping
 import ijk_breed_water as ij
+from regels import G, breedte, klasse, oordeel_jaar
 
 HIER = Path(__file__).resolve().parent
 UIT = HIER / 'uitvoer_testgebied'
-G = json.loads((HIER / 'grenzen_water.json').read_text(encoding='utf-8'))
 FOTO = box(131031.75, 448975.5, 132033, 449593)
 JAREN = range(2022, 2027)
-
-
-def klasse(b):
-    return '<1 m' if b < 1 else '1-2 m' if b < 2 else '2-5 m' if b < 5 else '>=5 m'
 
 
 def main():
@@ -35,7 +31,7 @@ def main():
     rijen = []
     for p, s in vl:
         zicht = s.intersection(FOTO)
-        b = ij.breedte(s)
+        b = breedte(s)
         binnen = ras(zicht) & ~ras(s.boundary, all_touched=True)
         vrij = binnen & ~dicht
         r0, r1 = G['ring_m']
@@ -45,7 +41,6 @@ def main():
              'breedteklasse': klasse(b), 'opp_m2': round(s.area, 1), 'deel_in_gebied': round(zicht.area / s.area, 3),
              'pixels_binnen': int(binnen.sum()), 'pixels_vrij': int(vrij.sum())}
         for j in JAREN:
-            g = G['per_jaar'][str(j)]
             c, rgb = foto[j]['cir'], foto[j]['rgb']
             m = vrij if vrij.sum() >= G['min_pixels'] else binnen
             nir = ndvi = v = rn = None
@@ -54,15 +49,7 @@ def main():
                 nir, ndvi, v = float(np.median(n)), float(np.median((n - rd) / np.maximum(n + rd, 1))), float(np.median(rgb[:, m].max(0)))
             if ring.any():
                 rn = float(np.median(c[0][ring]))
-            if binnen.sum() < G['min_pixels']:
-                o = 'niet te beoordelen: te smal'
-            elif vrij.sum() < G['min_pixels'] or vrij.sum() < G['min_deel_vrij'] * binnen.sum():
-                o = 'niet te beoordelen: bomen, gebouw of brug'
-            elif nir <= g['nir_water_max']:
-                o = ('niet te beoordelen: schaduw' if rn is not None and rn <= g['nir_water_max'] else
-                     'niet te beoordelen: donker groen' if ndvi > g['ndvi_water_max'] else 'water')
-            else:
-                o = 'begroeid' if ndvi >= g['ndvi_begroeid_min'] else 'verhard of kaal'
+            o = oordeel_jaar(j, binnen.sum(), vrij.sum(), nir, ndvi, rn)
             r |= {f'nir_{j}': nir, f'ndvi_{j}': None if ndvi is None else round(ndvi, 3), f'v_{j}': v, f'nir_ring_{j}': rn, f'oordeel_{j}': o}
         o = [r[f'oordeel_{j}'] for j in JAREN]
         nee = lambda x: x in ('begroeid', 'verhard of kaal')

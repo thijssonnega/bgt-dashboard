@@ -5,16 +5,8 @@ from collections import Counter
 import shapely
 from shapely.geometry import shape
 from haal_water import open_url, W, RD
+from regels import breedte, klasse
 API = 'https://api.pdok.nl/'
-
-
-def breedte(s):  # breedte van de rechthoek met dezelfde omtrek en oppervlakte (als in ijk_breed_water.py)
-    d = s.length ** 2 - 16 * s.area
-    return (s.length - d ** .5) / 4 if d > 0 else s.area ** .5
-
-
-def klasse(b):
-    return '<1 m' if b < 1 else '1-2 m' if b < 2 else '2-5 m' if b < 5 else '>=5 m'
 
 
 W.mkdir(parents=True, exist_ok=True)
