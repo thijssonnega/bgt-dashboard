@@ -1,6 +1,6 @@
 # Proef: is BGT-water nog water? Uitkomst testgebied (29-12-2026)
 
-Alleen een proef. Het dashboard, `drempels.json` en main zijn niet veranderd. De hele gemeente is nog niet gedaan.
+Alleen een proef. Het dashboard, `drempels.json` en main zijn niet veranderd. De hele gemeente is nog niet gemeten, alleen geteld (onderaan).
 
 **Conclusie: met deze vaste grens werkt het op open breed water, maar niet op ondiepe, smalle sloten.** Er zijn 0 kandidaten. Dat bewijst niet dat er niets veranderd is, want 21 van de 39 vlakken zijn niet te beoordelen en 9 van de 10 vlakken "nooit water" zijn op de foto (gezien door Claude, niet door een medewerker) gewoon een sloot.
 
@@ -41,3 +41,27 @@ Er zijn geen kandidaten en maar 6 vlakken "water in 2025 en 2026". Afwijkend van
 
 ## Opnieuw draaien
 `python haal_water.py`, `python ijk_breed_water.py`, `python meet_water.py`, `python maak_beoordeling.py`. Downloads komen in `WATER_DATA` (standaard `~/bgt_water_data`), buiten de repo. `ijk_breed_water.py` geeft alleen een voorstel; de vaste waarden staan in `grenzen_water.json`.
+
+## Telling hele gemeente (29-12-2026, zonder luchtfoto's)
+Alleen geteld, niets gemeten. Bron: BGT waterdeel via PDOK (stand 29-12-2026 15:33 UTC), actuele vlakken die de gemeentegrens raken of erbinnen liggen (zelfde selectie als `meetronde_gemeente.py`). Script: `python tel_gemeente.py`.
+
+| Bronhouder | Naam | < 1 m | 1-2 m | 2-5 m | >= 5 m | Totaal |
+|---|---|---|---|---|---|---|
+| W0636 | Hoogheemraadschap De Stichtse Rijnlanden | 42 | 351 | 777 | 187 | 1357 |
+| G0353 | Gemeente IJsselstein | 2 | 11 | 17 | 6 | 36 |
+| L0002 | Rijkswaterstaat | 0 | 1 | 2 | 23 | 26 |
+| G0344 | Gemeente Utrecht | 0 | 0 | 1 | 0 | 1 |
+| **Totaal** | | **44** | **363** | **797** | **216** | **1420** |
+
+**Van de gemeente zelf (G0353): 36 vlakken, waarvan 23 breder dan 2 m.**
+
+| Type (G0353) | < 1 m | 1-2 m | 2-5 m | >= 5 m | Totaal | Breder dan 2 m |
+|---|---|---|---|---|---|---|
+| waterloop | 1 | 9 | 5 | 3 | 18 | 8 |
+| watervlakte | 0 | 0 | 0 | 3 | 3 | 3 |
+| greppel, droge sloot | 1 | 2 | 12 | 0 | 15 | 12 |
+
+- Een "greppel, droge sloot" hoeft volgens de BGT geen water te bevatten. Zonder dat type blijven er 21 gemeentevlakken over, waarvan 11 breder dan 2 m.
+- Breedte is een berekende gemiddelde breedte (rechthoek met zelfde omtrek en oppervlakte), geen gemeten breedte. Rond de 2 m is dat gevoelig: 3 gemeentevlakken liggen tussen 1,9 en 2,1 m, waarvan 2 boven 2 m.
+- 56 van de 1420 vlakken liggen voor de helft of meer buiten de gemeente, waarvan 25 er vrijwel alleen aan raken (minder dan 1% erin). Alle 36 vlakken van G0353 liggen er voor meer dan de helft in.
+- Namen: IJsselstein en Utrecht zijn gecontroleerd in de gemeentenlaag van PDOK. PDOK noemt De Stichtse Rijnlanden als waterbeheerder in dit gebied. De officiele lijst die de codes W0636 en L0002 aan een naam koppelt is niet gevonden; vooral "Rijkswaterstaat" bij L0002 is dus niet bevestigd.
