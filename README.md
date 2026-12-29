@@ -75,7 +75,7 @@ Om het beter te krijgen zijn zes proeven gedaan. Alleen de infraroodcheck (NDVI)
 | AHN6 (recentere hoogte, ronde 8) | Haalt 2 terechte en 2 onterechte meldingen weg (11 meldingen); op 50: 5 terechte en 7 onterechte | Alleen informatie (AHN6 in plaats van AHN4) |
 | NDVI 2026 en groen in 2025 (ronde 8) | Mediaan NDVI > 0,10 haalt op 50 beoordeelde meldingen 16 van 25 onterechte en 2 van 21 terechte weg | **Ingevoerd in ronde 9** (infraroodcheck) |
 
-De volledige onderbouwing staat in het toetsrapport, in [docs/samenvatting_sprint6.md](docs/samenvatting_sprint6.md), [docs/proef_ahn6.md](docs/proef_ahn6.md) en [docs/proef_ndvi_meerjaren.md](docs/proef_ndvi_meerjaren.md).
+De volledige onderbouwing staat in het toetsrapport, in [docs/proef_ahn6.md](docs/proef_ahn6.md) en [docs/proef_ndvi_meerjaren.md](docs/proef_ndvi_meerjaren.md).
 
 ## 5. Bestanden en projectstructuur
 
@@ -100,12 +100,12 @@ De volledige onderbouwing staat in het toetsrapport, in [docs/samenvatting_sprin
 | `dashboard/` | Het dashboard zelf (`index.html`) en de bestanden die het laadt. |
 | `data/` | De BGT-werkset, de luchtfoto's, de groenmeting per vlak (CSV) en de beoordelingen. De AHN-bestanden (`data/ahn/`, `data/ahn6/`) staan niet in git. |
 | `proef_water/` | De waterproef en de bètalaag: vaste grenzen, scripts, verslag en tabellen. Schrijft `water_beta.geojson` in beide dashboards. |
-| `docs/` | Samenvatting van sprint 6 en de technische README. |
+| `docs/` | Verslagen van de meetronde voor de hele gemeente en van de proeven. |
 | `uitleg_*.md` | Uitleg van de drie hoofdscripts: `maak_meldingen.py`, `groensignaal.py` en `voeg_samen.py`. |
 | `CHANGELOG.md` | Wat er per ronde is veranderd en waarom. |
 | `oud/` | Vorige uitvoer, wordt automatisch gemaakt. Staat niet in git. |
 
-Alle technische details (drempels, soorten signalen, OpenCV, AHN, luchtfoto's) staan in [docs/README_technisch.md](docs/README_technisch.md), de vorige versie van deze README.
+Alle technische details (drempels, soorten signalen, OpenCV, AHN, luchtfoto's) staan in de [vorige versie van deze README](https://github.com/thijssonnega/bgt-dashboard/blob/b00ca95/docs/README_technisch.md). Die staat niet meer in de map, maar nog wel in de geschiedenis van GitHub.
 
 ## 6. Benodigde software en uitvoeren
 

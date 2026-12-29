@@ -19,7 +19,7 @@ Branch `feature/ahn6-proef`. Alleen een proef: `telt_als_melding` en de drempels
 
 ## Waarom AHN6?
 
-AHN4 is ingewonnen van 2019 tot en met 2022, dus 4 tot 6 jaar vóór de luchtfoto van 2026. Een mogelijke verklaring voor de slechte uitkomst van AHN4 was dat groen sindsdien is weggehaald (`docs/samenvatting_sprint6.md`). AHN6 staat niet bij PDOK, maar wel bij het Dataportaal AHN en Beeldmateriaal.
+AHN4 is ingewonnen van 2019 tot en met 2022, dus 4 tot 6 jaar vóór de luchtfoto van 2026. Een mogelijke verklaring voor de slechte uitkomst van AHN4 was dat groen sindsdien is weggehaald ([samenvatting sprint 6](https://github.com/thijssonnega/bgt-dashboard/blob/b00ca95/docs/samenvatting_sprint6.md)). AHN6 staat niet bij PDOK, maar wel bij het Dataportaal AHN en Beeldmateriaal.
 
 ## Werkwijze
 
@@ -34,7 +34,7 @@ AHN4 is ingewonnen van 2019 tot en met 2022, dus 4 tot 6 jaar vóór de luchtfot
 3. **Vergelijking.** `python vergelijk_ahn_versies.py data/beoordelingen_2026-12-07.csv`
    - De beoordelingen worden gekoppeld op `lokaal_id`, met alleen type `mogelijk_verhard`.
    - Het AHN4-oordeel komt uit `dashboard/meldingen_alle_v3.geojson`, het AHN6-oordeel uit `uitvoer_ahn6/meldingen_groen.geojson`.
-   - De tabel staat ook in `uitvoer_ahn6/vergelijking_ahn4_ahn6.md`.
+   - `vergelijk_ahn_versies.py` schrijft de tabel ook naar `uitvoer_ahn6/vergelijking_ahn4_ahn6.md` (niet in git).
    - De bekende cijfers (54,5% nu en 71,4% met AHN4) komen er exact uit. Daarmee is de koppeling gecontroleerd.
 
 `bouw_dashboard.py` heeft dezelfde optie `--ahn-bron dataportaal` (met `--ahn-lijsten`), maar is voor deze proef niet gedraaid. Dat script bouwt altijd `dashboard/` opnieuw op.

@@ -17,3 +17,7 @@ data_gemeente/
 # AHN6-proef (branch feature/ahn6-proef): kaartbladen van het Dataportaal AHN
 # (opnieuw te downloaden met download_ahn.py --ahn-bron dataportaal)
 data/ahn6/
+
+# Tabellen die de proefscripts zelf maken
+uitvoer_ndvi_meerjaren/*.md
+uitvoer_ahn6/*.md

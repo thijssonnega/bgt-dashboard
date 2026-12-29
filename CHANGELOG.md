@@ -1,5 +1,12 @@
 # Wijzigingen
 
+## Opgeruimd (29-12-2026): 9 md-bestanden weg
+
+Alleen documentatie; code, data, drempels en meldingen zijn niet veranderd.
+
+- **Tabellen die de proefscripts zelf maken (7):** de zes `.md`-bestanden in `uitvoer_ndvi_meerjaren/` en `uitvoer_ahn6/vergelijking_ahn4_ahn6.md`. De conclusies staan in `docs/`.
+- **Verouderd (2):** `docs/README_technisch.md` en `docs/samenvatting_sprint6.md`. Oudere rondes hieronder verwijzen er nog naar; ze staan in de [geschiedenis](https://github.com/thijssonnega/bgt-dashboard/tree/b00ca95/docs).
+
 ## Ronde 14 (29-12-2026): water als bètalaag
 
 De drempels, de ID's, de scores en de meldingen zijn niet veranderd (testgebied 8, gemeente 240). `meldingen_alle_v3.geojson` is in beide dashboards byte voor byte gelijk aan `main`.

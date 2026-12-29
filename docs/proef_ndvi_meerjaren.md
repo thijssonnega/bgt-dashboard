@@ -6,7 +6,7 @@ Branch `feature/ndvi-meerjaren-proef` (vanaf `feature/ahn6-proef`). Alleen een p
 
 ## Ronde 3 (na invoering ronde 9): "rood beetje" en AHN6 (proef, niet ingevoerd)
 
-**Vraag.** Helpt een aanvulling op de infraroodcheck van ronde 9? Extra regel: geen melding als de mediaan NDVI 2026 boven ROOD_BEETJE ligt (maar op of onder 0,10) **én** AHN6 "begroeiing aanwezig" ziet (0,5 m, 30%). ROOD_BEETJE = 0,03 / 0,05 / 0,08, vooraf vastgelegd. Uitgangspunt is de uitvoer van ronde 9 (testgebied 8 meldingen, gemeente 268). Niets ingevoerd. Script: `python proef_rood_beetje.py`, uitvoer in `uitvoer_ndvi_meerjaren/rood_beetje.md`.
+**Vraag.** Helpt een aanvulling op de infraroodcheck van ronde 9? Extra regel: geen melding als de mediaan NDVI 2026 boven ROOD_BEETJE ligt (maar op of onder 0,10) **én** AHN6 "begroeiing aanwezig" ziet (0,5 m, 30%). ROOD_BEETJE = 0,03 / 0,05 / 0,08, vooraf vastgelegd. Uitgangspunt is de uitvoer van ronde 9 (testgebied 8 meldingen, gemeente 268). Niets ingevoerd. Script: `python proef_rood_beetje.py`, uitvoer in `uitvoer_ndvi_meerjaren/rood_beetje.md` (niet in git).
 
 ### Uitkomst
 
@@ -111,7 +111,7 @@ Ter informatie (geen extra drempel, alleen een andere keuze uit de vaste A/D-waa
 
 ### Waar scheiden terecht en onterecht?
 
-Volledige tabel (alle 50, met de percentages pixels boven 0,10, 0,15, 0,20 en 0,25, ExG en NDVI 2025, AHN4 en AHN6): `uitvoer_ndvi_meerjaren/beoordeeld_per_melding.md` en `.csv`. Hieronder alleen het oordeel en de NDVI 2026, gesorteerd op het gemiddelde.
+Volledige tabel (alle 50, met de percentages pixels boven 0,10, 0,15, 0,20 en 0,25, ExG en NDVI 2025, AHN4 en AHN6): `uitvoer_ndvi_meerjaren/beoordeeld_per_melding.csv`. Hieronder alleen het oordeel en de NDVI 2026, gesorteerd op het gemiddelde.
 
 | ID | Oordeel | NDVI gem 2026 | NDVI med 2026 |
 | --- | --- | --- | --- |
@@ -199,7 +199,7 @@ Wat de tabel laat zien:
   - Voor de 434 gemeentemeldingen zijn 28 kaartbladen per laag nodig. Er zijn 19 per laag bijgehaald, in `data/ahn6/kaartbladen/`.
   - Testgebied: gecontroleerd tegen `uitvoer_ahn6/`, met hetzelfde oordeel voor alle 11.
 - **Niet in git:** `data/ahn6/` en `data_gemeente/` staan in `.gitignore`.
-- **Uitvoer:** `uitvoer_ndvi_meerjaren/beoordeeld_per_melding.csv` en `.md`, en `varianten_50.md` (per variant apart voor testgebied, steekproef, samen en gemeente).
+- **Uitvoer:** `uitvoer_ndvi_meerjaren/beoordeeld_per_melding.csv`. Het script maakt ook `beoordeeld_per_melding.md` en `varianten_50.md` (per variant apart voor testgebied, steekproef, samen en gemeente); die staan niet in git.
 
 ### Conclusie ronde 2
 
@@ -308,7 +308,7 @@ Mogelijke verklaringen (niet nagekeken):
   - A: gemiddelde NDVI 2026 strikt groter dan 0,10, 0,15 of 0,20.
   - B: ExG-aandeel of NDVI-aandeel 2025 minstens 50%.
   - C: A of B.
-- **Uitvoer:** `uitvoer_ndvi_meerjaren/` (`testgebied_per_melding.csv` en `.md`, `varianten.md`, `gemeente.md`).
+- **Uitvoer:** `uitvoer_ndvi_meerjaren/` (`testgebied_per_melding.csv`; het script maakt ook `testgebied_per_melding.md`, `varianten.md` en `gemeente.md`, die staan niet in git).
 
 ### Conclusie
 
